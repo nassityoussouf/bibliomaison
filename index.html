@@ -1,0 +1,3444 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BiblioMaison — Base de données &amp; Catalogue de livres</title>
+  <meta name="description" content="Catalogue personnel et suivi des emprunts de la bibliothèque familiale : recherche par titre, auteur, catégorie, langue et notes." />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23065f46' stroke-width='2'%3E%3Cpath stroke-linecap='round' stroke-linejoin='round' d='M12 6.042A8.967 8.967 0 006 3.75c-1.052 0-2.062.18-3 .512v14.25A8.987 8.987 0 016 18c2.305 0 4.408.867 6 2.292m0-14.25a8.966 8.966 0 016-2.292c1.052 0 2.062.18 3 .512v14.25A8.987 8.987 0 0018 18a8.967 8.967 0 00-6 2.292m0-14.25v14.25'/%3E%3C/svg%3E" />
+  <!-- Tailwind CSS pour un style moderne et responsive -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Polices Inter & Noto Sans Arabic (pour les titres arabes) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Arabic:wght@400;600;700&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Inter', 'Noto Sans Arabic', system-ui, -apple-system, sans-serif;
+    }
+    .fade-in {
+      animation: fadeIn 0.2s ease-out;
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    /* Barre de défilement discrète */
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: #f1f5f9; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col">
+
+  <!-- ==================== EN-TÊTE & NAVIGATION ==================== -->
+  <header class="bg-emerald-900 text-white shadow-md sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 py-4 flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-emerald-700/80 border border-emerald-500/40 flex items-center justify-center shadow-inner shrink-0">
+          <!-- Icône livre SVG -->
+          <svg class="w-6 h-6 text-emerald-100" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.042A8.967 8.967 0 006 3.75c-1.052 0-2.062.18-3 .512v14.25A8.987 8.987 0 016 18c2.305 0 4.408.867 6 2.292m0-14.25a8.966 8.966 0 016-2.292c1.052 0 2.062.18 3 .512v14.25A8.987 8.987 0 0018 18a8.967 8.967 0 00-6 2.292m0-14.25v14.25" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-xl font-bold tracking-tight">BiblioMaison</h1>
+          <p class="text-xs text-emerald-200">Catalogue personnel, catégories &amp; suivi des emprunts</p>
+        </div>
+      </div>
+
+      <!-- Navigation par onglets -->
+      <nav class="flex flex-wrap items-center gap-1.5 bg-emerald-950/50 p-1 rounded-xl" aria-label="Navigation principale">
+        <button data-tab="catalogue" class="tab-btn px-3.5 py-2 rounded-lg text-sm font-medium transition flex items-center gap-2">
+          Catalogue
+        </button>
+        <button data-tab="retards" class="tab-btn px-3.5 py-2 rounded-lg text-sm font-medium transition flex items-center gap-2">
+          Retards
+          <span id="badge-retards-nav" class="hidden px-1.5 py-0.5 text-[11px] font-bold rounded-full bg-rose-500 text-white">0</span>
+        </button>
+        <button data-tab="ajouter" class="tab-btn px-3.5 py-2 rounded-lg text-sm font-medium transition flex items-center gap-2">
+          + Ajouter un livre
+        </button>
+        <button data-tab="donnees" class="tab-btn px-3.5 py-2 rounded-lg text-sm font-medium transition flex items-center gap-2">
+          Import / Export
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- ==================== ZONE DE NOTIFICATION (remplace alert()) ==================== -->
+  <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full px-4 sm:px-0 pointer-events-none"></div>
+
+  <!-- ==================== CONTENU PRINCIPAL ==================== -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 py-6">
+
+    <!-- 1. ONGLET CATALOGUE -->
+    <section id="view-catalogue" class="fade-in space-y-5">
+      <!-- Statistiques rapides (cliquables pour filtrer par statut) -->
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-3" id="stats-bar">
+        <button type="button" data-stat-status="Tous" class="text-left bg-white rounded-2xl border border-slate-200 p-4 shadow-sm hover:border-emerald-300 transition">
+          <p class="text-xs font-medium text-slate-500 uppercase tracking-wide">Total livres</p>
+          <p id="stat-total" class="text-2xl font-bold text-slate-900 mt-1">0</p>
+        </button>
+        <button type="button" data-stat-status="Disponible" class="text-left bg-white rounded-2xl border border-emerald-200/80 p-4 shadow-sm hover:border-emerald-400 transition">
+          <p class="text-xs font-medium text-emerald-700 uppercase tracking-wide">Disponibles</p>
+          <p id="stat-dispo" class="text-2xl font-bold text-emerald-600 mt-1">0</p>
+        </button>
+        <button type="button" data-stat-status="Emprunté" class="text-left bg-white rounded-2xl border border-amber-200/80 p-4 shadow-sm hover:border-amber-400 transition">
+          <p class="text-xs font-medium text-amber-700 uppercase tracking-wide">Empruntés</p>
+          <p id="stat-emprunte" class="text-2xl font-bold text-amber-600 mt-1">0</p>
+        </button>
+        <button type="button" data-stat-status="En retard" class="text-left bg-white rounded-2xl border border-rose-200/80 p-4 shadow-sm hover:border-rose-400 transition">
+          <p class="text-xs font-medium text-rose-700 uppercase tracking-wide">En retard</p>
+          <p id="stat-retard" class="text-2xl font-bold text-rose-600 mt-1">0</p>
+        </button>
+      </div>
+
+      <!-- Barre de recherche et filtres -->
+      <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-3">
+        <div class="grid grid-cols-1 md:grid-cols-12 gap-3">
+          <!-- Recherche texte -->
+          <div class="md:col-span-4 relative">
+            <svg class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 11A6 6 0 115 11a6 6 0 0112 0z" />
+            </svg>
+            <input
+              id="filter-search"
+              type="text"
+              placeholder="Titre, auteur, catégorie, notes ou cote..."
+              class="w-full pl-10 pr-4 py-2.5 text-sm rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-600/30 focus:border-emerald-600"
+            />
+          </div>
+
+          <!-- Filtre Catégorie -->
+          <div class="md:col-span-3">
+            <select id="filter-domaine" aria-label="Filtrer par catégorie" class="w-full px-3 py-2.5 text-sm rounded-xl border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600/30 focus:border-emerald-600">
+              <option value="">Toutes les catégories</option>
+            </select>
+          </div>
+
+          <!-- Filtre Auteur -->
+          <div class="md:col-span-3">
+            <select id="filter-auteur" aria-label="Filtrer par auteur" class="w-full px-3 py-2.5 text-sm rounded-xl border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600/30 focus:border-emerald-600">
+              <option value="">Tous les auteurs</option>
+            </select>
+          </div>
+
+          <!-- Filtre Langue -->
+          <div class="md:col-span-2">
+            <select id="filter-langue" aria-label="Filtrer par langue" class="w-full px-3 py-2.5 text-sm rounded-xl border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600/30 focus:border-emerald-600">
+              <option value="">Toutes langues</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Boutons de filtre par statut + tri + réinitialisation -->
+        <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+          <div class="flex flex-wrap items-center gap-1.5" id="status-filters">
+            <button data-status="Tous" class="status-pill px-3 py-1.5 rounded-full text-xs font-semibold transition">Tous</button>
+            <button data-status="Disponible" class="status-pill px-3 py-1.5 rounded-full text-xs font-semibold transition">Disponible</button>
+            <button data-status="Emprunté" class="status-pill px-3 py-1.5 rounded-full text-xs font-semibold transition">Emprunté</button>
+            <button data-status="En retard" class="status-pill px-3 py-1.5 rounded-full text-xs font-semibold transition">En retard</button>
+            <span class="h-4 w-px bg-slate-200 mx-1 hidden sm:inline-block"></span>
+            <button id="btn-filter-verify" type="button" class="px-3 py-1.5 rounded-full text-xs font-semibold transition bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100">
+              À vérifier (*)
+            </button>
+          </div>
+
+          <div class="flex items-center gap-3">
+            <div class="flex items-center gap-1.5 text-xs text-slate-500">
+              <label for="filter-sort" class="hidden sm:inline">Trier :</label>
+              <select id="filter-sort" class="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-xs font-medium text-slate-700 focus:outline-none focus:border-emerald-600">
+                <option value="titre-asc">Titre (A → Z)</option>
+                <option value="auteur-asc">Auteur (A → Z)</option>
+                <option value="domaine-asc">Catégorie (A → Z)</option>
+                <option value="langue-asc">Langue</option>
+                <option value="cote-asc">Cote</option>
+              </select>
+            </div>
+            <button id="btn-reset-filters" type="button" class="text-xs font-medium text-slate-500 hover:text-emerald-700 underline underline-offset-2">
+              Réinitialiser
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Compteur de résultats -->
+      <div class="flex items-center justify-between px-1 text-xs text-slate-500">
+        <span id="catalogue-count">0 livre affiché</span>
+        <span class="hidden sm:inline">Cliquez sur une ligne pour voir la fiche complète, modifier les infos ou gérer un emprunt.</span>
+      </div>
+
+      <!-- Tableau du catalogue -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="bg-slate-100/80 border-b border-slate-200 text-xs font-semibold text-slate-600 uppercase tracking-wider">
+                <th class="py-3.5 px-4">Cote</th>
+                <th class="py-3.5 px-4">Nom du livre</th>
+                <th class="py-3.5 px-4">Auteur</th>
+                <th class="py-3.5 px-4 hidden md:table-cell">Catégorie</th>
+                <th class="py-3.5 px-4 hidden sm:table-cell">Langue</th>
+                <th class="py-3.5 px-4">Statut</th>
+                <th class="py-3.5 px-4 text-right">Action</th>
+              </tr>
+            </thead>
+            <tbody id="catalogue-tbody" class="divide-y divide-slate-100 text-sm">
+              <!-- Rempli dynamiquement en JS -->
+            </tbody>
+          </table>
+        </div>
+        <div id="catalogue-empty" class="hidden py-12 px-4 text-center text-slate-500 text-sm">
+          Aucun livre ne correspond à vos critères de recherche.
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. ONGLET RETARDS -->
+    <section id="view-retards" class="hidden fade-in space-y-4">
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+        <div>
+          <h2 class="text-xl font-bold text-slate-900">Emprunts en retard</h2>
+          <p class="text-sm text-slate-500">Liste automatique des livres dont la date d'expiration est dépassée et non encore retournés.</p>
+        </div>
+      </div>
+
+      <div id="retards-list" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <!-- Rempli dynamiquement en JS -->
+      </div>
+
+      <div id="retards-empty" class="hidden bg-white rounded-2xl border border-emerald-200 p-10 text-center shadow-sm">
+        <div class="w-12 h-12 rounded-full bg-emerald-100 text-emerald-700 mx-auto flex items-center justify-center mb-3">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+          </svg>
+        </div>
+        <p class="font-semibold text-slate-800">Aucun retard pour le moment !</p>
+        <p class="text-sm text-slate-500 mt-1">Tous les livres empruntés sont dans les délais prévus.</p>
+      </div>
+    </section>
+
+    <!-- 3. ONGLET AJOUTER UN LIVRE -->
+    <section id="view-ajouter" class="hidden fade-in max-w-2xl mx-auto">
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 sm:p-8">
+        <h2 class="text-xl font-bold text-slate-900">Ajouter un nouveau livre</h2>
+        <p class="text-sm text-slate-500 mt-1">La cote standardisée <code class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 text-xs font-mono">[LANGUE]-[CAT]-[AUTEUR]-[NUMÉRO]</code> est générée automatiquement.</p>
+
+        <!-- Aperçu dynamique de la cote -->
+        <div class="mt-5 p-4 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-between gap-3">
+          <div>
+            <p class="text-xs font-medium text-emerald-800 uppercase tracking-wide">Aperçu de la cote générée</p>
+            <p id="preview-cote" class="text-xl font-mono font-bold text-emerald-900 mt-0.5">FR-ROM-AUT-001</p>
+          </div>
+          <span class="text-xs text-emerald-700 bg-white px-2.5 py-1 rounded-lg border border-emerald-200 font-medium">Auto</span>
+        </div>
+
+        <form id="form-add-book" class="mt-6 space-y-4">
+          <div>
+            <label for="add-titre" class="block text-sm font-medium text-slate-700 mb-1">Nom du livre <span class="text-rose-500">*</span></label>
+            <input id="add-titre" type="text" required placeholder="Ex: Le Petit Prince" class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-600/30 focus:border-emerald-600" />
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label for="add-auteur" class="block text-sm font-medium text-slate-700 mb-1">Auteur <span class="text-rose-500">*</span></label>
+              <input id="add-auteur" type="text" required placeholder="Ex: Antoine de Saint-Exupéry" class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-600/30 focus:border-emerald-600" />
+            </div>
+
+            <div>
+              <label for="add-langue" class="block text-sm font-medium text-slate-700 mb-1">Langue <span class="text-rose-500">*</span></label>
+              <select id="add-langue" required class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600/30 focus:border-emerald-600">
+                <option value="Français">Français (FR)</option>
+                <option value="Arabe">Arabe (AR)</option>
+                <option value="Anglais">Anglais (EN)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label for="add-domaine" class="block text-sm font-medium text-slate-700 mb-1">Catégorie principale <span class="text-rose-500">*</span></label>
+              <select id="add-domaine" required class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600/30 focus:border-emerald-600">
+                <option value="Albums jeunesse">Albums jeunesse (ALB)</option>
+                <option value="BD & Manga">BD &amp; Manga (BDM)</option>
+                <option value="Contes">Contes (CON)</option>
+                <option value="Développement personnel">Développement personnel (DEV)</option>
+                <option value="Documentaires & Guides">Documentaires &amp; Guides (DOC)</option>
+                <option value="Éducation & Pédagogie">Éducation &amp; Pédagogie (EDU)</option>
+                <option value="Histoire & Biographies">Histoire &amp; Biographies (HIS)</option>
+                <option value="Jeux & Activités">Jeux &amp; Activités (JEU)</option>
+                <option value="Religion & Spiritualité">Religion &amp; Spiritualité (REL)</option>
+                <option value="Romans & Littérature" selected>Romans &amp; Littérature (ROM)</option>
+                <option value="Autres">Autres (GEN)</option>
+              </select>
+            </div>
+
+            <div>
+              <label for="add-categorie" class="block text-sm font-medium text-slate-700 mb-1">Sous-catégorie détaillée <span class="text-slate-400 font-normal">(optionnel)</span></label>
+              <input id="add-categorie" type="text" list="categories-datalist" placeholder="Ex: Roman jeunesse / Fantastique" class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-600/30 focus:border-emerald-600" />
+              <datalist id="categories-datalist"></datalist>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label for="add-notes" class="block text-sm font-medium text-slate-700 mb-1">Notes / Édition / Série <span class="text-slate-400 font-normal">(optionnel)</span></label>
+              <input id="add-notes" type="text" placeholder="Ex: Collection Conquêtes, 2 exemplaires..." class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-600/30 focus:border-emerald-600" />
+            </div>
+
+            <div>
+              <label for="add-isbn" class="block text-sm font-medium text-slate-700 mb-1">ISBN <span class="text-slate-400 font-normal">(optionnel)</span></label>
+              <input id="add-isbn" type="text" placeholder="Ex: 978-2-07-061275-8" class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-600/30 focus:border-emerald-600" />
+            </div>
+          </div>
+
+          <div class="pt-3 flex items-center justify-end gap-3">
+            <button type="reset" class="px-4 py-2.5 rounded-xl text-sm font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 transition">
+              Effacer
+            </button>
+            <button type="submit" class="px-5 py-2.5 rounded-xl text-sm font-semibold text-white bg-emerald-700 hover:bg-emerald-800 shadow-sm transition">
+              Enregistrer au catalogue
+            </button>
+          </div>
+        </form>
+      </div>
+    </section>
+
+    <!-- 4. ONGLET IMPORT / EXPORT & SAUVEGARDE -->
+    <section id="view-donnees" class="hidden fade-in max-w-3xl mx-auto space-y-5">
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 sm:p-8 space-y-6">
+        <div>
+          <h2 class="text-xl font-bold text-slate-900">Import, Export &amp; Sauvegarde</h2>
+          <p class="text-sm text-slate-500 mt-1">Vos modifications (livres ajoutés, corrigés ou emprunts) sont enregistrées localement dans votre navigateur. Exportez régulièrement votre catalogue en CSV ou JSON.</p>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <!-- Export CSV -->
+          <div class="p-5 rounded-xl border border-slate-200 bg-slate-50/70 flex flex-col justify-between gap-4">
+            <div>
+              <h3 class="font-bold text-slate-900 text-sm">Exporter le catalogue (CSV)</h3>
+              <p class="text-xs text-slate-500 mt-1">Télécharge un fichier <code class="font-mono">.csv</code> compatible Excel / Google Sheets au format <code class="font-mono">Nom du livre, Catégorie, Langue, Auteur, Notes</code>.</p>
+            </div>
+            <button id="btn-export-csv" type="button" class="w-full px-4 py-2.5 rounded-xl text-sm font-semibold text-white bg-emerald-700 hover:bg-emerald-800 transition">
+              Télécharger le CSV
+            </button>
+          </div>
+
+          <!-- Export JSON complet -->
+          <div class="p-5 rounded-xl border border-slate-200 bg-slate-50/70 flex flex-col justify-between gap-4">
+            <div>
+              <h3 class="font-bold text-slate-900 text-sm">Sauvegarde complète (JSON)</h3>
+              <p class="text-xs text-slate-500 mt-1">Sauvegarde tous les livres ainsi que l'historique complet des emprunts dans un fichier <code class="font-mono">.json</code>.</p>
+            </div>
+            <button id="btn-export-json" type="button" class="w-full px-4 py-2.5 rounded-xl text-sm font-semibold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 transition">
+              Télécharger la sauvegarde JSON
+            </button>
+          </div>
+        </div>
+
+        <!-- Import CSV -->
+        <div class="p-5 rounded-xl border border-slate-200 space-y-3">
+          <div>
+            <h3 class="font-bold text-slate-900 text-sm">Importer un fichier CSV</h3>
+            <p class="text-xs text-slate-500 mt-1">Colonnes attendues : <code class="font-mono">Nom du livre, Catégorie, Langue, Auteur, Notes</code>.</p>
+          </div>
+          <div class="flex flex-col sm:flex-row sm:items-center gap-3">
+            <input id="input-import-csv" type="file" accept=".csv,text/csv" class="block w-full text-xs text-slate-600 file:mr-3 file:py-2 file:px-3.5 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-slate-100 file:text-slate-700 hover:file:bg-slate-200" />
+            <select id="import-mode" class="px-3 py-2 text-xs rounded-xl border border-slate-300 bg-white">
+              <option value="merge">Ajouter les nouveaux titres</option>
+              <option value="replace">Remplacer tout le catalogue</option>
+            </select>
+            <button id="btn-import-csv" type="button" class="px-4 py-2 rounded-xl text-xs font-semibold text-white bg-slate-800 hover:bg-slate-900 transition shrink-0">
+              Importer
+            </button>
+          </div>
+        </div>
+
+        <!-- Réinitialisation -->
+        <div class="p-5 rounded-xl border border-rose-200 bg-rose-50/50 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+          <div>
+            <h3 class="font-bold text-rose-900 text-sm">Réinitialiser avec le catalogue d'origine</h3>
+            <p class="text-xs text-rose-700/80 mt-1">Restaure les 167 livres du fichier CSV initial et efface les emprunts locaux.</p>
+          </div>
+          <button id="btn-reset-confirm" type="button" class="px-4 py-2.5 rounded-xl text-xs font-semibold text-rose-700 bg-white hover:bg-rose-100 border border-rose-300 transition shrink-0">
+            Réinitialiser le catalogue
+          </button>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ==================== PIED DE PAGE ==================== -->
+  <footer class="border-t border-slate-200 bg-white mt-10">
+    <div class="max-w-7xl mx-auto px-4 py-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500">
+      <span>BiblioMaison — Base de données locale (localStorage) · <span id="footer-count">167</span> livres</span>
+      <button id="btn-quick-export" type="button" class="text-emerald-700 hover:text-emerald-900 font-medium underline underline-offset-2">
+        Exporter en CSV
+      </button>
+    </div>
+  </footer>
+
+  <!-- ==================== MODALE : FICHE D'UN LIVRE ==================== -->
+  <div id="book-modal" class="hidden fixed inset-0 z-40 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-2xl w-full max-h-[90vh] flex flex-col overflow-hidden fade-in">
+      <!-- En-tête de la modale -->
+      <div class="px-6 py-4 border-b border-slate-200 flex items-start justify-between gap-4 bg-slate-50">
+        <div class="min-w-0">
+          <div class="flex flex-wrap items-center gap-2 mb-1">
+            <span id="modal-cote" class="font-mono text-xs font-bold px-2 py-0.5 rounded-md bg-slate-200 text-slate-800"></span>
+            <span id="modal-badge"></span>
+          </div>
+          <h3 id="modal-titre" dir="auto" class="text-lg font-bold text-slate-900 leading-snug"></h3>
+          <p id="modal-auteur" dir="auto" class="text-sm text-slate-600 mt-0.5"></p>
+        </div>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button id="btn-toggle-edit" type="button" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 transition">
+            Modifier
+          </button>
+          <button id="btn-close-modal" type="button" aria-label="Fermer la fiche" class="p-2 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200/70 transition">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Corps défilant de la modale -->
+      <div class="p-6 overflow-y-auto space-y-6">
+        <!-- Vue Lecture des métadonnées -->
+        <div id="modal-view-details" class="space-y-4">
+          <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 text-sm bg-slate-50 rounded-xl p-4 border border-slate-100">
+            <div>
+              <p class="text-xs text-slate-500">Catégorie principale</p>
+              <p id="modal-domaine" class="font-medium text-slate-800 mt-0.5"></p>
+            </div>
+            <div>
+              <p class="text-xs text-slate-500">Langue</p>
+              <p id="modal-langue" class="font-medium text-slate-800 mt-0.5"></p>
+            </div>
+            <div class="col-span-2 sm:col-span-1">
+              <p class="text-xs text-slate-500">ISBN</p>
+              <p id="modal-isbn" class="font-mono text-xs font-medium text-slate-800 mt-1"></p>
+            </div>
+            <div class="col-span-2 sm:col-span-3 pt-2 border-t border-slate-200/70">
+              <p class="text-xs text-slate-500">Catégorie complète (CSV)</p>
+              <p id="modal-categorie" class="font-medium text-slate-800 mt-0.5"></p>
+            </div>
+            <div id="modal-notes-wrap" class="col-span-2 sm:col-span-3 pt-2 border-t border-slate-200/70 hidden">
+              <p class="text-xs text-slate-500">Notes</p>
+              <p id="modal-notes" dir="auto" class="text-sm text-slate-700 mt-0.5"></p>
+            </div>
+          </div>
+
+          <!-- Bloc dynamique : Soit formulaire d'emprunt, soit infos emprunt actif -->
+          <div id="modal-action-area"></div>
+
+          <!-- Historique complet des emprunts pour ce livre -->
+          <div>
+            <h4 class="text-sm font-bold text-slate-800 mb-2.5 flex items-center gap-2">
+              Historique des emprunts
+              <span id="modal-history-count" class="text-xs font-medium px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">0</span>
+            </h4>
+            <div id="modal-history-list" class="space-y-2"></div>
+          </div>
+        </div>
+
+        <!-- Vue Édition du livre (masquée par défaut) -->
+        <form id="modal-edit-form" class="hidden space-y-4">
+          <div>
+            <label for="edit-titre" class="block text-xs font-medium text-slate-700 mb-1">Nom du livre <span class="text-rose-500">*</span></label>
+            <input id="edit-titre" dir="auto" type="text" required class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-600/30 focus:border-emerald-600" />
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label for="edit-auteur" class="block text-xs font-medium text-slate-700 mb-1">Auteur <span class="text-rose-500">*</span></label>
+              <input id="edit-auteur" dir="auto" type="text" required class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-600/30 focus:border-emerald-600" />
+            </div>
+            <div>
+              <label for="edit-langue" class="block text-xs font-medium text-slate-700 mb-1">Langue <span class="text-rose-500">*</span></label>
+              <select id="edit-langue" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600/30 focus:border-emerald-600">
+                <option value="Français">Français</option>
+                <option value="Arabe">Arabe</option>
+                <option value="Anglais">Anglais</option>
+              </select>
+            </div>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label for="edit-domaine" class="block text-xs font-medium text-slate-700 mb-1">Catégorie principale</label>
+              <select id="edit-domaine" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600/30 focus:border-emerald-600">
+                <option value="Albums jeunesse">Albums jeunesse</option>
+                <option value="BD & Manga">BD &amp; Manga</option>
+                <option value="Contes">Contes</option>
+                <option value="Développement personnel">Développement personnel</option>
+                <option value="Documentaires & Guides">Documentaires &amp; Guides</option>
+                <option value="Éducation & Pédagogie">Éducation &amp; Pédagogie</option>
+                <option value="Histoire & Biographies">Histoire &amp; Biographies</option>
+                <option value="Jeux & Activités">Jeux &amp; Activités</option>
+                <option value="Religion & Spiritualité">Religion &amp; Spiritualité</option>
+                <option value="Romans & Littérature">Romans &amp; Littérature</option>
+                <option value="Autres">Autres</option>
+              </select>
+            </div>
+            <div>
+              <label for="edit-categorie" class="block text-xs font-medium text-slate-700 mb-1">Catégorie complète</label>
+              <input id="edit-categorie" type="text" list="categories-datalist" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-600/30 focus:border-emerald-600" />
+            </div>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label for="edit-isbn" class="block text-xs font-medium text-slate-700 mb-1">ISBN</label>
+              <input id="edit-isbn" type="text" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-600/30 focus:border-emerald-600" />
+            </div>
+            <div class="flex items-end pb-2">
+              <label class="inline-flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+                <input id="edit-regen-cote" type="checkbox" class="rounded border-slate-300 text-emerald-700 focus:ring-emerald-600" />
+                Recalculer la cote automatiquement
+              </label>
+            </div>
+          </div>
+          <div>
+            <label for="edit-notes" class="block text-xs font-medium text-slate-700 mb-1">Notes</label>
+            <textarea id="edit-notes" dir="auto" rows="2" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-600/30 focus:border-emerald-600"></textarea>
+          </div>
+          <div class="pt-2 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200">
+            <button id="btn-delete-book" type="button" class="px-3.5 py-2 rounded-xl text-xs font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 transition">
+              Supprimer ce livre
+            </button>
+            <div class="flex items-center gap-2">
+              <button id="btn-cancel-edit" type="button" class="px-4 py-2 rounded-xl text-xs font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 transition">
+                Annuler
+              </button>
+              <button type="submit" class="px-4 py-2 rounded-xl text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 transition">
+                Enregistrer les modifications
+              </button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== LOGIQUE JAVASCRIPT ==================== -->
+  <script>
+    /**
+     * =========================================================================
+     * 1. CONFIGURATION & CONSTANTES (CODES DE COTES & CATÉGORIES)
+     * =========================================================================
+     */
+    const STORAGE_KEY = 'bibliomaison_catalogue_v1';
+
+    const LANG_CODES = {
+      'Français': 'FR',
+      'Arabe': 'AR',
+      'Anglais': 'EN'
+    };
+
+    const LANG_FROM_CODE = {
+      'FR': 'Français',
+      'AR': 'Arabe',
+      'EN': 'Anglais'
+    };
+
+    const DOMAIN_CODES = {
+      'Albums jeunesse': 'ALB',
+      'BD & Manga': 'BDM',
+      'Contes': 'CON',
+      'Développement personnel': 'DEV',
+      'Documentaires & Guides': 'DOC',
+      'Éducation & Pédagogie': 'EDU',
+      'Histoire & Biographies': 'HIS',
+      'Jeux & Activités': 'JEU',
+      'Religion & Spiritualité': 'REL',
+      'Romans & Littérature': 'ROM',
+      'Autres': 'GEN'
+    };
+
+    const ARABIC_TRANSLIT = {
+      'ا': 'A', 'أ': 'A', 'إ': 'A', 'آ': 'A', 'ى': 'A',
+      'ب': 'B', 'ت': 'T', 'ة': 'T', 'ث': 'T',
+      'ج': 'J', 'ح': 'H', 'خ': 'K',
+      'د': 'D', 'ذ': 'Z', 'ر': 'R', 'ز': 'Z',
+      'س': 'S', 'ش': 'S', 'ص': 'S', 'ض': 'D',
+      'ط': 'T', 'ظ': 'Z', 'ع': 'A', 'غ': 'G',
+      'ف': 'F', 'ق': 'Q', 'ك': 'K', 'ل': 'L',
+      'م': 'M', 'ن': 'N', 'ه': 'H', 'و': 'W',
+      'ي': 'Y', 'ئ': 'Y', 'ؤ': 'W', 'ء': 'A'
+    };
+
+    /**
+     * Helpers de dates au format YYYY-MM-DD (heure locale)
+     */
+    function todayISO() {
+      return formatISO(new Date());
+    }
+
+    function addDaysISO(baseDateStr, days) {
+      const d = baseDateStr ? new Date(baseDateStr + 'T12:00:00') : new Date();
+      d.setDate(d.getDate() + days);
+      return formatISO(d);
+    }
+
+    function formatISO(dateObj) {
+      const y = dateObj.getFullYear();
+      const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+      const d = String(dateObj.getDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    }
+
+    function formatDateFR(isoStr) {
+      if (!isoStr) return '—';
+      const [y, m, d] = isoStr.split('-');
+      return `${d}/${m}/${y}`;
+    }
+
+    function daysLate(expirationISO) {
+      const exp = new Date(expirationISO + 'T00:00:00');
+      const today = new Date(todayISO() + 'T00:00:00');
+      const diffMs = today - exp;
+      return Math.max(0, Math.floor(diffMs / (1000 * 60 * 60 * 24)));
+    }
+
+    /**
+     * =========================================================================
+     * 2. CATALOGUE INITIAL (167 LIVRES IMPORTÉS DU FICHIER CSV)
+     * =========================================================================
+     */
+    const INITIAL_BOOKS = [
+  {
+    "id": "liv-1",
+    "cote": "FR-EDU-INC-001",
+    "titre": "30 jeux audio-visuels",
+    "auteur": "Non indiqué sur la couverture (Série 100++)",
+    "domaine": "Éducation & Pédagogie",
+    "categorie": "Jeux / Ouvrage pédagogique (activités)",
+    "langue": "Français",
+    "notes": "",
+    "isbn": ""
+  },
+  {
+    "id": "liv-2",
+    "cote": "FR-DOC-INC-001",
+    "titre": "À la découverte du monde",
+    "auteur": "Non indiqué sur la couverture",
+    "domaine": "Documentaires & Guides",
+    "categorie": "Atlas / Documentaire jeunesse / Géographie",
+    "langue": "Français",
+    "notes": "Couverture rouge illustrée d'une carte du monde et d'enfants",
+    "isbn": ""
+  },
+  {
+    "id": "liv-3",
+    "cote": "EN-HIS-CHR-001",
+    "titre": "A Stranger at Home (A True Story)",
+    "auteur": "Christy Jordan-Fenton et Margaret Pokiak-Fenton",
+    "domaine": "Histoire & Biographies",
+    "categorie": "Biographie / Récit autobiographique (jeunesse)",
+    "langue": "Anglais",
+    "notes": "",
+    "isbn": ""
+  },
+  {
+    "id": "liv-4",
+    "cote": "FR-ALB-INC-001",
+    "titre": "Aladin et la Lampe Magique",
+    "auteur": "Non indiqué sur la couverture (Walt Disney)",
+    "domaine": "Albums jeunesse",
+    "categorie": "Album jeunesse / Conte",
+    "langue": "Français",
+    "notes": "Mention « Les Productions Walt Disney présentent »",
+    "isbn": ""
+  },
+  {
+    "id": "liv-5",
+    "cote": "FR-ROM-YVE-001",
+    "titre": "Aller retour",
+    "auteur": "Yves Beauchesne et David Schinkel",
+    "domaine": "Romans & Littérature",
+    "categorie": "Roman jeunesse / Jeunes adultes",
+    "langue": "Français",
+    "notes": "Collection Conquêtes",
+    "isbn": ""
+  },
+  {
+    "id": "liv-6",
+    "cote": "FR-ROM-SON-001",
+    "titre": "Baie-des-Corbeaux",
+    "auteur": "Sonia Sarfati et … Kalmas*",
+    "domaine": "Romans & Littérature",
+    "categorie": "Roman jeunesse / Horreur / Mystère",
+    "langue": "Français",
+    "notes": "Éd. la courte échelle ; second nom d'auteur peu net à l'écran (semble être « Carla Kalmas » ou « Julia Kalmas »), à confirmer",
+    "isbn": ""
+  },
+  {
+    "id": "liv-7",
+    "cote": "FR-ALB-INC-002",
+    "titre": "Caillou : Le grand frère",
+    "auteur": "Non indiqué sur la couverture",
+    "domaine": "Albums jeunesse",
+    "categorie": "Album jeunesse",
+    "langue": "Français",
+    "notes": "Série Caillou",
+    "isbn": ""
+  },
+  {
+    "id": "liv-8",
+    "cote": "FR-ALB-INC-003",
+    "titre": "Caillou : Le parc",
+    "auteur": "Non indiqué sur la couverture (éd. Chouette)",
+    "domaine": "Albums jeunesse",
+    "categorie": "Album jeunesse",
+    "langue": "Français",
+    "notes": "Série Caillou ; distinct de « Caillou : Le grand frère » déjà au catalogue",
+    "isbn": ""
+  },
+  {
+    "id": "liv-9",
+    "cote": "FR-ROM-GAB-001",
+    "titre": "Ces enfants de ma vie",
+    "auteur": "Gabrielle Roy",
+    "domaine": "Romans & Littérature",
+    "categorie": "Nouvelles / Roman autobiographique",
+    "langue": "Français",
+    "notes": "",
+    "isbn": ""
+  },
+  {
+    "id": "liv-10",
+    "cote": "EN-ROM-ROA-001",
+    "titre": "Charlie and the Chocolate Factory",
+    "auteur": "Roald Dahl",
+    "domaine": "Romans & Littérature",
+    "categorie": "Roman jeunesse / Fantastique",
+    "langue": "Anglais",
+    "notes": "",
+    "isbn": ""
+  },
+  {
+    "id": "liv-11",
+    "cote": "EN-ROM-ALW-001",
+    "titre": "Dangerous Journey",
+    "auteur": "Alwyn Cox",
+    "domaine": "Romans & Littérature",
+    "categorie": "Roman d'aventure (jeunesse)",
+    "langue": "Anglais",
+    "notes": "",
+    "isbn": ""
+  },
+  {
+    "id": "liv-12",
+    "cote": "FR-BDM-GOS-001",
+    "titre": "Détective Conan, tome 1",
+    "auteur": "Gosho Aoyama",
+    "domaine": "BD & Manga",
+    "categorie": "Manga / Policier (mystère)",
+    "langue": "Français",
+    "notes": "Affiché « DETECTIVE CONAN -1 » sur la couverture (édition Kana en français — à confirmer s'il s'agit bien de l'édition FR)",
+    "isbn": ""
+  },
+  {
+    "id": "liv-13",
+    "cote": "FR-BDM-GOS-002",
+    "titre": "Détective Conan, tome 3",
+    "auteur": "Gosho Aoyama",
+    "domaine": "BD & Manga",
+    "categorie": "Manga / Policier (mystère)",
+    "langue": "Français",
+    "notes": "Affiché « DETECTIVE CONAN -3 » sur la couverture (éd. Kana) ; distinct du tome 1 déjà au catalogue",
+    "isbn": ""
+  },
+  {
+    "id": "liv-14",
+    "cote": "FR-ROM-JUL-001",
+    "titre": "Deux ans de vacances",
+    "auteur": "Jules Verne",
+    "domaine": "Romans & Littérature",
+    "categorie": "Roman d'aventure / Classique (jeunesse)",
+    "langue": "Français",
+    "notes": "",
+    "isbn": ""
+  },
+  {
+    "id": "liv-15",
+    "cote": "FR-ALB-INC-004",
+    "titre": "Disney Mon album 1996",
+    "auteur": "Non indiqué sur la couverture (Disney)",
+    "domaine": "Albums jeunesse",
+    "categorie": "Album jeunesse / Contes et histoires",
+    "langue": "Français",
+    "notes": "",
+    "isbn": ""
+  },
+  {
+    "id": "liv-16",
+    "cote": "FR-DOC-LES-001",
+    "titre": "Droits de l'homme en droit international",
+    "auteur": "Les Éditions du Conseil de l'Europe",
+    "domaine": "Documentaires & Guides",
+    "categorie": "Droit / Essai / Documentaire",
+    "langue": "Français",
+    "notes": "Collection Documents européens",
+    "isbn": ""
+  },
+  {
+    "id": "liv-17",
+    "cote": "FR-ALB-INC-005",
+    "titre": "Drôle de marché !",
+    "auteur": "Non indiqué sur la couverture (série Kafi raconte)",
+    "domaine": "Albums jeunesse",
+    "categorie": "Album jeunesse / Conte",
+    "langue": "Français",
+    "notes": "",
+    "isbn": ""
+  },
+  {
+    "id": "liv-18",
+    "cote": "FR-ROM-ANN-001",
+    "titre": "enigmae : L'orteil de Paros",
+    "auteur": "Anne Bernard-…*",
+    "domaine": "Romans & Littérature",
+    "categorie": "Roman jeunesse / Mystère / Enquête",
+    "langue": "Français",
+    "notes": "Nom composé en petits caractères sous « L'orteil de Paros » légèrement flou à l'écran, à confirmer",
+    "isbn": ""
+  },
+  {
+    "id": "liv-19",
+    "cote": "FR-EDU-MEL-001",
+    "titre": "Études de cas en GRH, en relations industrielles et en management",
+    "auteur": "Mélanie Gagnon et Catherine …ry*",
+    "domaine": "Éducation & Pédagogie",
+    "categorie": "Manuel universitaire / Gestion et ressources humaines",
+    "langue": "Français",
+    "notes": "Second nom de famille peu lisible (semble être Beaudry ou Coudry), à confirmer",
+    "isbn": ""
+  },
+  {
+    "id": "liv-20",
+    "cote": "FR-ALB-INC-006",
+    "titre": "Félix chez le docteur",
+    "auteur": "Non indiqué sur la couverture",
+    "domaine": "Albums jeunesse",
+    "categorie": "Album jeunesse",
+    "langue": "Français",
+    "notes": "KIDZ Collection",
+    "isbn": ""
+  },
+  {
+    "id": "liv-21",
+    "cote": "EN-CON-INC-001",
+    "titre": "Five Famous Fairy Tales",
+    "auteur": "Peu lisible*",
+    "domaine": "Contes",
+    "categorie": "Contes / Lecture graduée (jeunesse)",
+    "langue": "Anglais",
+    "notes": "Édition adaptée / lecture graduée ; nom d'auteur/adaptateur illisible",
+    "isbn": ""
+  },
+  {
+    "id": "liv-22",
+    "cote": "EN-ROM-JOH-001",
+    "titre": "Heidi",
+    "auteur": "Johanna Spyri",
+    "domaine": "Romans & Littérature",
+    "categorie": "Roman jeunesse / Lecture graduée (classique)",
+    "langue": "Anglais",
+    "notes": "Lecture graduée (Pearson English / Penguin)",
+    "isbn": ""
+  },
+  {
+    "id": "liv-23",
+    "cote": "FR-ROM-AGA-001",
+    "titre": "Ils étaient dix",
+    "auteur": "Agatha Christie",
+    "domaine": "Romans & Littérature",
+    "categorie": "Roman policier / Classique",
+    "langue": "Français",
+    "notes": "Anciennement publié sous le titre « Dix petits nègres »",
+    "isbn": ""
+  },
+  {
+    "id": "liv-24",
+    "cote": "FR-ALB-INC-007",
+    "titre": "Imagimouse : Dans la jungle",
+    "auteur": "Non indiqué sur la couverture",
+    "domaine": "Albums jeunesse",
+    "categorie": "Imagier / Album jeunesse (Animaux)",
+    "langue": "Français",
+    "notes": "Livre tout-carton / imagier",
+    "isbn": ""
+  },
+  {
+    "id": "liv-25",
+    "cote": "EN-ROM-BET-001",
+    "titre": "Imagination according to Humphrey",
+    "auteur": "Betty G. Birney",
+    "domaine": "Romans & Littérature",
+    "categorie": "Roman jeunesse",
+    "langue": "Anglais",
+    "notes": "",
+    "isbn": ""
+  },
+  {
+    "id": "liv-26",
+    "cote": "FR-ROM-KAR-001",
+    "titre": "Indie Kidd : Animaux (et compagnie) !",
+    "auteur": "Karen McCombie*",
+    "domaine": "Romans & Littérature",
+    "categorie": "Roman jeunesse / Humour",
+    "langue": "Français",
+    "notes": "Nom peu lisible sous les inscriptions manuscrites, à confirmer (série de Karen McCombie)",
+    "isbn": ""
+  },
+  {
+    "id": "liv-27",
+    "cote": "FR-ROM-FRA-001",
+    "titre": "Iqbal : Un enfant contre l'esclavage",
+    "auteur": "Francesco D'Adamo",
+    "domaine": "Romans & Littérature",
+    "categorie": "Roman jeunesse / Biographie romancée",
+    "langue": "Français",
+    "notes": "",
+    "isbn": ""
+  },
+  {
+    "id": "liv-28",
+    "cote": "FR-ALB-MON-001",
+    "titre": "J'ai le cœur rempli de bonheur",
+    "auteur": "Monique Gray Smith",
+    "domaine": "Albums jeunesse",
+    "categorie": "Album jeunesse",
+    "langue": "Français",
+    "notes": "Illustrations : Julie Flett ; édition bilingue français-cri (sous-titre semblant indiquer « sâkaskinêw nitêh miywêyihtamowin ohci », orthographe exacte à confirmer)",
+    "isbn": ""
+  },
+  {
+    "id": "liv-29",
+    "cote": "FR-ALB-PHI-001",
+    "titre": "J'ai perdu mon chat",
+    "auteur": "Philippe Béha",
+    "domaine": "Albums jeunesse",
+    "categorie": "Album jeunesse",
+    "langue": "Français",
+    "notes": "Logo TD (édition spéciale)",
+    "isbn": ""
+  },
+  {
+    "id": "liv-30",
+    "cote": "FR-EDU-INC-002",
+    "titre": "J'aime Jazz : Recueil de récits (couverture bleue)",
+    "auteur": "Non indiqué sur la couverture (collectif / manuel scolaire)",
+    "domaine": "Éducation & Pédagogie",
+    "categorie": "Recueil de récits / Ouvrage pédagogique",
+    "langue": "Français",
+    "notes": "Niveau/année sur la pastille peu lisible, à confirmer",
+    "isbn": ""
+  },
+  {
+    "id": "liv-31",
+    "cote": "FR-EDU-INC-003",
+    "titre": "J'aime Jazz : Recueil de récits (couverture verte)",
+    "auteur": "Non indiqué sur la couverture (collectif / manuel scolaire)",
+    "domaine": "Éducation & Pédagogie",
+    "categorie": "Recueil de récits / Ouvrage pédagogique",
+    "langue": "Français",
+    "notes": "Niveau/année sur la pastille peu lisible, à confirmer",
+    "isbn": ""
+  },
+  {
+    "id": "liv-32",
+    "cote": "FR-ROM-ANN-002",
+    "titre": "L'évasion d'Alfred le dindon",
+    "auteur": "Annie Langlois*",
+    "domaine": "Romans & Littérature",
+    "categorie": "Roman jeunesse / Humour",
+    "langue": "Français",
+    "notes": "Prénom peu net (semble être Annie, nom Langlois lisible), à confirmer",
+    "isbn": ""
+  },
+  {
+    "id": "liv-33",
+    "cote": "FR-HIS-ROB-001",
+    "titre": "La chute de la CIA : Les mémoires d'un guerrier de l'ombre sur les fronts de l'islamisme",
+    "auteur": "Robert Baer",
+    "domaine": "Histoire & Biographies",
+    "categorie": "Mémoires / Histoire / Politique / Géopolitique",
+    "langue": "Français",
+    "notes": "Éd. JC Lattès",
+    "isbn": ""
+  },
+  {
+    "id": "liv-34",
+    "cote": "FR-ROM-BRU-001",
+    "titre": "La Cicatrice",
+    "auteur": "Bruce Lowery",
+    "domaine": "Romans & Littérature",
+    "categorie": "Roman jeunesse",
+    "langue": "Français",
+    "notes": "",
+    "isbn": ""
+  },
+  {
+    "id": "liv-35",
+    "cote": "FR-ALB-PAS-001",
+    "titre": "La famille Bonbon déménage",
+    "auteur": "Pascale Claude-Lafontaine*",
+    "domaine": "Albums jeunesse",
+    "categorie": "Album jeunesse",
+    "langue": "Français",
+    "notes": "Nom en petits caractères au-dessus du titre légèrement flou, à confirmer",
+    "isbn": ""
+  },
+  {
+    "id": "liv-36",
+    "cote": "FR-ALB-INC-008",
+    "titre": "La forêt aux mille nains",
+    "auteur": "Non indiqué sur la couverture",
+    "domaine": "Albums jeunesse",
+    "categorie": "Album jeunesse / Conte / Fantastique",
+    "langue": "Français",
+    "notes": "Mention « …t-à-folie » au bas de la couverture (collection ou éditeur peu lisible), auteur non visible ou non lisible — à confirmer",
+    "isbn": ""
+  },
+  {
+    "id": "liv-37",
+    "cote": "FR-ALB-INC-009",
+    "titre": "La grande famille des animaux",
+    "auteur": "Non indiqué sur la couverture",
+    "domaine": "Albums jeunesse",
+    "categorie": "Album jeunesse / Animaux",
+    "langue": "Français",
+    "notes": "Pastille/numéro « 5 » visible en coin ; logos peu lisibles",
+    "isbn": ""
+  },
+  {
+    "id": "liv-38",
+    "cote": "FR-ALB-INC-010",
+    "titre": "La Petite Sirène",
+    "auteur": "Non indiqué sur la couverture (Disney)",
+    "domaine": "Albums jeunesse",
+    "categorie": "Album jeunesse / Conte",
+    "langue": "Français",
+    "notes": "Posé sur le dessus d'une petite pile à gauche (distinct de « Disney Mon album 1996 »)",
+    "isbn": ""
+  },
+  {
+    "id": "liv-39",
+    "cote": "FR-ALB-INC-011",
+    "titre": "La promesse des îles",
+    "auteur": "Peu lisible*",
+    "domaine": "Albums jeunesse",
+    "categorie": "Album jeunesse / Roman jeunesse",
+    "langue": "Français",
+    "notes": "Auteur/éditeur non visible ou non lisible sur la couverture à l'écran, à confirmer",
+    "isbn": ""
+  },
+  {
+    "id": "liv-40",
+    "cote": "FR-ALB-INC-012",
+    "titre": "La tête dans les livres",
+    "auteur": "Peu lisible*",
+    "domaine": "Albums jeunesse",
+    "categorie": "Album jeunesse",
+    "langue": "Français",
+    "notes": "Nom d'auteur en petits caractères à côté de l'étiquette blanche peu lisible ; logo « S » en bas à gauche",
+    "isbn": ""
+  },
+  {
+    "id": "liv-41",
+    "cote": "FR-REL-INC-001",
+    "titre": "La Tornade et autres contes (Contes coraniques)",
+    "auteur": "Non indiqué sur la couverture (éd. Essalam / Safir)",
+    "domaine": "Religion & Spiritualité",
+    "categorie": "Contes / Religion (Islam)",
+    "langue": "Français",
+    "notes": "",
+    "isbn": ""
+  },
+  {
+    "id": "liv-42",
+    "cote": "FR-REL-INC-002",
+    "titre": "Le Chant et la MUSIQUE Selon le Coran et la Sunna",
+    "auteur": "Non indiqué sur la couverture",
+    "domaine": "Religion & Spiritualité",
+    "categorie": "Religion (Islam) / Essai",
+    "langue": "Français",
+    "notes": "",
+    "isbn": ""
+  },
+  {
+    "id": "liv-43",
+    "cote": "FR-ROM-GUY-001",
+    "titre": "Le mage et la bonne aventure",
+    "auteur": "Guy des Cars",
+    "domaine": "Romans & Littérature",
+    "categorie": "Roman",
+    "langue": "Français",
+    "notes": "",
+    "isbn": ""
+  },
+  {
+    "id": "liv-44",
+    "cote": "FR-ROM-PAU-001",
+    "titre": "Le miracle de Juliette",
+    "auteur": "Pauline Gill",
+    "domaine": "Romans & Littérature",
+    "categorie": "Roman jeunesse",
+    "langue": "Français",
+    "notes": "",
+    "isbn": ""
+  },
+  {
+    "id": "liv-45",
+    "cote": "FR-ALB-BEN-001",
+    "titre": "Le mulot qui jouait à la bagarre",
+    "auteur": "Benoît Ch…*",
+    "domaine": "Albums jeunesse",
+    "categorie": "Album jeunesse / Humour",
+    "langue": "Français",
+    "notes": "Nom de famille peu lisible (série Les Zigotos, éd. Les 400 coups), à confirmer",
+    "isbn": ""
+  },
+  {
+    "id": "liv-46",
+    "cote": "FR-ROM-LOI-001",
+    "titre": "Le Passeur",
+    "auteur": "Lois Lowry",
+    "domaine": "Romans & Littérature",
+    "categorie": "Roman jeunesse / Science-fiction (dystopie)",
+    "langue": "Français",
+    "notes": "",
+    "isbn": ""
+  },
+  {
+    "id": "liv-47",
+    "cote": "FR-CON-ANT-001",
+    "titre": "Le Petit Prince",
+    "auteur": "Antoine de Saint-Exupéry",
+    "domaine": "Contes",
+    "categorie": "Conte philosophique / Jeunesse",
+    "langue": "Français",
+    "notes": "",
+    "isbn": ""
+  },
+  {
+    "id": "liv-48",
+    "cote": "FR-ROM-INC-001",
+    "titre": "Le robot de Ratus",
+    "auteur": "Peu lisible*",
+    "domaine": "Romans & Littérature",
+    "categorie": "Roman jeunesse / Premières lectures",
+    "langue": "Français",
+    "notes": "Éd. Hatier ; nom(s) d'auteur en très petits caractères sous le titre illisible(s) à l'écran, à confirmer",
+    "isbn": ""
+  },
+  {
+    "id": "liv-49",
+    "cote": "FR-ALB-GIN-001",
+    "titre": "Le savon (Les aventures de Juli et Pichou, n° 5)",
+    "auteur": "Ginette Anfousse",
+    "domaine": "Albums jeunesse",
+    "categorie": "Album jeunesse",
+    "langue": "Français",
+    "notes": "",
+    "isbn": ""
+  },
+  {
+    "id": "liv-50",
+    "cote": "FR-ROM-JUL-002",
+    "titre": "Le tour du monde en quatre-vingts jours",
+    "auteur": "Jules Verne",
+    "domaine": "Romans & Littérature",
+    "categorie": "Roman d'aventure / Classique (jeunesse)",
+    "langue": "Français",
+    "notes": "",
+    "isbn": ""
+  },
+  {
+    "id": "liv-51",
+    "cote": "FR-ALB-NIC-001",
+    "titre": "Les amis qui voguaient à l'aventure",
+    "auteur": "Nicholas Oldland",
+    "domaine": "Albums jeunesse",
+    "categorie": "Album jeunesse / Aventure / Humour",
+    "langue": "Français",
+    "notes": "",
+    "isbn": ""
+  },
+  {
+    "id": "liv-52",
+    "cote": "FR-DOC-INC-002",
+    "titre": "Les animaux de notre jardin",
+    "auteur": "Non indiqué sur la couverture (Chantecler)",
+    "domaine": "Documentaires & Guides",
+    "categorie": "Documentaire jeunesse / Animaux / Nature",
+    "langue": "Français",
+    "notes": "Sous-titre : Comment ils vivent, ce qu'ils mangent, comment ils naissent et bien d'autres choses. Collection : Chantecler — livres illustrés pour jeunes.",
+    "isbn": ""
+  },
+  {
+    "id": "liv-53",
+    "cote": "FR-ALB-INC-013",
+    "titre": "Les aventures de Jacot à la ferme",
+    "auteur": "Non indiqué sur la couverture",
+    "domaine": "Albums jeunesse",
+    "categorie": "Album jeunesse / Animaux",
+    "langue": "Français",
+    "notes": "",
+    "isbn": ""
+  },
+  {
+    "id": "liv-54",
+    "cote": "FR-DOC-INC-003",
+    "titre": "Les chatons (National Geographic Kids, niveau 1)",
+    "auteur": "Non indiqué sur la couverture (Scholastic)",
+    "domaine": "Documentaires & Guides",
+    "categorie": "Documentaire jeunesse / Animaux",
+    "langue": "Français",
+    "notes": "",
+    "isbn": ""
+  },
+  {
+    "id": "liv-55",
+    "cote": "FR-ROM-CAR-001",
+    "titre": "Les délices d'Adèle",
+    "auteur": "Carole Tremblay",
+    "domaine": "Romans & Littérature",
+    "categorie": "Roman jeunesse",
+    "langue": "Français",
+    "notes": "",
+    "isbn": ""
+  },
+  {
+    "id": "liv-56",
+    "cote": "FR-EDU-ANV-001",
+    "titre": "Les dires de Piloé",
+    "auteur": "…an Vézina* (éd. Guérin)",
+    "domaine": "Éducation & Pédagogie",
+    "categorie": "Jeunesse / Ouvrage pédagogique",
+    "langue": "Français",
+    "notes": "Prénom coupé sur le bord gauche de la couverture (« …AN VÉZINA »)",
+    "isbn": ""
+  },
+  {
+    "id": "liv-57",
+    "cote": "FR-ROM-INC-002",
+    "titre": "Les expériences de Super Hakim",
+    "auteur": "Peu lisible*",
+    "domaine": "Romans & Littérature",
+    "categorie": "Roman jeunesse / Humour",
+    "langue": "Français",
+    "notes": "Série Super Hakim (même série que « Les mots chanceux » de François Gravel déjà au catalogue) ; logo « FouLire » en bas à gauche, texte d'auteur/sous-titre sous le titre peu net à l'écran — à confirmer",
+    "isbn": ""
+  },
+  {
+    "id": "liv-58",
+    "cote": "FR-ROM-SYL-001",
+    "titre": "Les extraterrestres sont-ils des voleurs ?",
+    "auteur": "Sylvie Desrosiers",
+    "domaine": "Romans & Littérature",
+    "categorie": "Roman jeunesse / Science-fiction / Mystère",
+    "langue": "Français",
+    "notes": "",
+    "isbn": ""
+  },
+  {
+    "id": "liv-59",
+    "cote": "FR-ALB-INC-014",
+    "titre": "Les Mélodilous : Prenons le thé avec Tasha",
+    "auteur": "Non indiqué sur la couverture",
+    "domaine": "Albums jeunesse",
+    "categorie": "Album jeunesse",
+    "langue": "Français",
+    "notes": "",
+    "isbn": ""
+  },
+  {
+    "id": "liv-60",
+    "cote": "FR-ROM-FRA-002",
+    "titre": "Les mots chanceux (Super Hakim)",
+    "auteur": "François Gravel",
+    "domaine": "Romans & Littérature",
+    "categorie": "Roman jeunesse / Humour",
+    "langue": "Français",
+    "notes": "",
+    "isbn": ""
+  },
+  {
+    "id": "liv-61",
+    "cote": "FR-ALB-ROG-001",
+    "titre": "M. Anniversaire",
+    "auteur": "Roger Hargreaves",
+    "domaine": "Albums jeunesse",
+    "categorie": "Album jeunesse / Humour",
+    "langue": "Français",
+    "notes": "Petit logo d'éditeur en bas à gauche peu lisible",
+    "isbn": ""
+  },
+  {
+    "id": "liv-62",
+    "cote": "EN-ALB-INC-001",
+    "titre": "Madagascar Escape 2 Africa : Father and Son Save the Day",
+    "auteur": "Non indiqué sur la couverture (DreamWorks / I Can Read! 2)",
+    "domaine": "Albums jeunesse",
+    "categorie": "Album jeunesse / Lecture graduée",
+    "langue": "Anglais",
+    "notes": "",
+    "isbn": ""
+  },
+  {
+    "id": "liv-63",
+    "cote": "FR-DOC-CRO-001",
+    "titre": "Manuel Gardiens avertis",
+    "auteur": "Croix-Rouge canadienne",
+    "domaine": "Documentaires & Guides",
+    "categorie": "Guide pratique / Secourisme et sécurité",
+    "langue": "Français",
+    "notes": "",
+    "isbn": ""
+  },
+  {
+    "id": "liv-64",
+    "cote": "EN-ROM-STE-001",
+    "titre": "Marcel and the White Star",
+    "auteur": "Stephen Rabley",
+    "domaine": "Romans & Littérature",
+    "categorie": "Roman jeunesse / Lecture graduée (mystère)",
+    "langue": "Anglais",
+    "notes": "Pearson English Readers (étiquette rose à gauche semblant indiquer « Easystarts », à confirmer)",
+    "isbn": ""
+  },
+  {
+    "id": "liv-65",
+    "cote": "FR-ROM-INC-003",
+    "titre": "Marika et ses amis",
+    "auteur": "Peu lisible*",
+    "domaine": "Romans & Littérature",
+    "categorie": "Roman jeunesse",
+    "langue": "Français",
+    "notes": "Auteur et sous-titre (sur le moulin) trop flous pour être lus avec certitude, à confirmer",
+    "isbn": ""
+  },
+  {
+    "id": "liv-66",
+    "cote": "FR-ALB-CAR-001",
+    "titre": "Mes grands frères et moi",
+    "auteur": "Cary Fagan",
+    "domaine": "Albums jeunesse",
+    "categorie": "Album jeunesse",
+    "langue": "Français",
+    "notes": "Illustrations de Luc… (nom masqué par une étiquette blanche collée sur la couverture)",
+    "isbn": ""
+  },
+  {
+    "id": "liv-67",
+    "cote": "FR-ALB-INC-015",
+    "titre": "Mimi Régisse et la terrible écrevisse",
+    "auteur": "Peu lisible*",
+    "domaine": "Albums jeunesse",
+    "categorie": "Album jeunesse / Premières lectures",
+    "langue": "Français",
+    "notes": "Collection À pas de loup (Dominique et compagnie) ; ligne d'auteurs en très petits caractères au-dessus du titre trop floue pour être confirmée",
+    "isbn": ""
+  },
+  {
+    "id": "liv-68",
+    "cote": "FR-BDM-BEN-001",
+    "titre": "Narval : Beurre d'arachide et Gelato",
+    "auteur": "Ben Clanton",
+    "domaine": "BD & Manga",
+    "categorie": "Bande dessinée jeunesse / Humour",
+    "langue": "Français",
+    "notes": "Série Narval et Gelato",
+    "isbn": ""
+  },
+  {
+    "id": "liv-69",
+    "cote": "FR-ROM-FRA-003",
+    "titre": "Natation : La dernière course de Mado Bélanger",
+    "auteur": "Francine Allard",
+    "domaine": "Romans & Littérature",
+    "categorie": "Roman jeunesse / Sport",
+    "langue": "Français",
+    "notes": "",
+    "isbn": ""
+  },
+  {
+    "id": "liv-70",
+    "cote": "EN-HIS-ELI-001",
+    "titre": "Night",
+    "auteur": "Elie Wiesel",
+    "domaine": "Histoire & Biographies",
+    "categorie": "Mémoires / Récit autobiographique",
+    "langue": "Anglais",
+    "notes": "",
+    "isbn": ""
+  },
+  {
+    "id": "liv-71",
+    "cote": "FR-HIS-STE-001",
+    "titre": "Oufkir : un destin marocain",
+    "auteur": "Stephen Smith",
+    "domaine": "Histoire & Biographies",
+    "categorie": "Biographie / Histoire",
+    "langue": "Français",
+    "notes": "",
+    "isbn": ""
+  },
+  {
+    "id": "liv-72",
+    "cote": "FR-ALB-ISA-001",
+    "titre": "Pas le temps",
+    "auteur": "Isabelle Fortin Rondeau et Benoît Laverdière",
+    "domaine": "Albums jeunesse",
+    "categorie": "Album jeunesse",
+    "langue": "Français",
+    "notes": "Éd. Isatis",
+    "isbn": ""
+  },
+  {
+    "id": "liv-73",
+    "cote": "EN-ROM-INC-001",
+    "titre": "Pete and the Pirates",
+    "auteur": "Peu lisible*",
+    "domaine": "Romans & Littérature",
+    "categorie": "Roman jeunesse / Lecture graduée (aventure)",
+    "langue": "Anglais",
+    "notes": "Lecture graduée (Pearson English) ; nom d'auteur peu lisible, à confirmer",
+    "isbn": ""
+  },
+  {
+    "id": "liv-74",
+    "cote": "FR-ALB-INC-016",
+    "titre": "Petit Ours Brun et le bain",
+    "auteur": "Non indiqué sur la couverture",
+    "domaine": "Albums jeunesse",
+    "categorie": "Album jeunesse",
+    "langue": "Français",
+    "notes": "Série Petit Ours Brun",
+    "isbn": ""
+  },
+  {
+    "id": "liv-75",
+    "cote": "FR-REL-INC-003",
+    "titre": "Pourquoi ont-ils choisi l'Islam ?",
+    "auteur": "Non indiqué sur la couverture (traduit de l'anglais par Ines Mahmoud Mégahed)",
+    "domaine": "Religion & Spiritualité",
+    "categorie": "Religion / Essai (témoignages)",
+    "langue": "Français",
+    "notes": "",
+    "isbn": ""
+  },
+  {
+    "id": "liv-76",
+    "cote": "FR-HIS-PIE-001",
+    "titre": "René Lévesque : L'homme brisé",
+    "auteur": "Pierre Godin",
+    "domaine": "Histoire & Biographies",
+    "categorie": "Biographie / Histoire / Politique",
+    "langue": "Français",
+    "notes": "Dates sous le sous-titre (semblent indiquer 1980-1987) et logo d'éditeur en bas légèrement flous, à confirmer",
+    "isbn": ""
+  },
+  {
+    "id": "liv-77",
+    "cote": "FR-ALB-INC-017",
+    "titre": "Rodolphe et Boustine",
+    "auteur": "Peu lisible*",
+    "domaine": "Albums jeunesse",
+    "categorie": "Album / Jeunesse",
+    "langue": "Français",
+    "notes": "Résolution insuffisante (semble commencer par « Jason B… » ou « Jean B… »)",
+    "isbn": ""
+  },
+  {
+    "id": "liv-78",
+    "cote": "FR-ALB-INC-018",
+    "titre": "Sam et Bloup à la pêche blanche",
+    "auteur": "Non indiqué sur la couverture",
+    "domaine": "Albums jeunesse",
+    "categorie": "Album jeunesse / Activités (jeux)",
+    "langue": "Français",
+    "notes": "Mentions « Jeux inclus » et « RÉÉDITION » sur la couverture",
+    "isbn": ""
+  },
+  {
+    "id": "liv-79",
+    "cote": "FR-ROM-ART-001",
+    "titre": "Sherlock Holmes : Le chien des Baskerville",
+    "auteur": "Arthur Conan Doyle",
+    "domaine": "Romans & Littérature",
+    "categorie": "Roman policier / Classique",
+    "langue": "Français",
+    "notes": "Affiché « CONAN DOYLE » sur la couverture",
+    "isbn": ""
+  },
+  {
+    "id": "liv-80",
+    "cote": "FR-HIS-AHM-001",
+    "titre": "Tazmamart : Cellule 10",
+    "auteur": "Ahmed Marzouki",
+    "domaine": "Histoire & Biographies",
+    "categorie": "Témoignage / Récit autobiographique / Histoire",
+    "langue": "Français",
+    "notes": "",
+    "isbn": ""
+  },
+  {
+    "id": "liv-81",
+    "cote": "EN-ALB-JIL-001",
+    "titre": "teeny tiny toady",
+    "auteur": "Jill Esbaum",
+    "domaine": "Albums jeunesse",
+    "categorie": "Album jeunesse",
+    "langue": "Anglais",
+    "notes": "Illustrations : Keiko Yamaguchi",
+    "isbn": ""
+  },
+  {
+    "id": "liv-82",
+    "cote": "EN-ROM-ART-001",
+    "titre": "The Adventures of Sherlock Holmes",
+    "auteur": "Sir Arthur Conan Doyle",
+    "domaine": "Romans & Littérature",
+    "categorie": "Roman policier / Recueil de nouvelles / Classique (jeunesse)",
+    "langue": "Anglais",
+    "notes": "Distinct de « Sherlock Holmes : Le chien des Baskerville » (FR) déjà au catalogue",
+    "isbn": ""
+  },
+  {
+    "id": "liv-83",
+    "cote": "EN-ROM-MAR-001",
+    "titre": "The Adventures of Tom Sawyer",
+    "auteur": "Mark Twain",
+    "domaine": "Romans & Littérature",
+    "categorie": "Roman jeunesse / Lecture graduée (aventure, classique)",
+    "langue": "Anglais",
+    "notes": "Pearson English Active Readers",
+    "isbn": ""
+  },
+  {
+    "id": "liv-84",
+    "cote": "EN-CON-ERB-001",
+    "titre": "The Three Goats",
+    "auteur": "E. R. Boyce",
+    "domaine": "Contes",
+    "categorie": "Conte / Lecture graduée (jeunesse)",
+    "langue": "Anglais",
+    "notes": "The Gay Way Series ; un autre livret vert et blanc partiellement masqué dépasse en dessous (illisible)",
+    "isbn": ""
+  },
+  {
+    "id": "liv-85",
+    "cote": "EN-ROM-ART-002",
+    "titre": "Three Short Stories of Sherlock Holmes",
+    "auteur": "Sir Arthur Conan Doyle",
+    "domaine": "Romans & Littérature",
+    "categorie": "Roman policier / Recueil de nouvelles / Lecture graduée (classique)",
+    "langue": "Anglais",
+    "notes": "Pearson English Readers (Level 2, British English) ; distinct de « Sherlock Holmes : Le chien des Baskerville » (FR) et « The Adventures of Sherlock Holmes » (EN) déjà au catalogue",
+    "isbn": ""
+  },
+  {
+    "id": "liv-86",
+    "cote": "FR-CON-INC-001",
+    "titre": "Tom Pouce",
+    "auteur": "Peu lisible*",
+    "domaine": "Contes",
+    "categorie": "Conte jeunesse / Classique",
+    "langue": "Français",
+    "notes": "Petit texte au-dessus du titre (« Le roman de… » / « Les aventures de… ») peu lisible ; auteur non identifiable",
+    "isbn": ""
+  },
+  {
+    "id": "liv-87",
+    "cote": "FR-ROM-CAM-001",
+    "titre": "Trente-neuf",
+    "auteur": "Camille Bouchard",
+    "domaine": "Romans & Littérature",
+    "categorie": "Roman jeunesse",
+    "langue": "Français",
+    "notes": "",
+    "isbn": ""
+  },
+  {
+    "id": "liv-88",
+    "cote": "FR-ALB-MIR-001",
+    "titre": "Un été dans le vent",
+    "auteur": "Mireille Levert et Joanie Bouillon*",
+    "domaine": "Albums jeunesse",
+    "categorie": "Album jeunesse / Premières lectures",
+    "langue": "Français",
+    "notes": "Collection « mes premières histoires » ; second nom peu net à l'écran (semble être « Joanie Bouillon »), à confirmer",
+    "isbn": ""
+  },
+  {
+    "id": "liv-89",
+    "cote": "FR-DEV-PIE-001",
+    "titre": "Un métier pour la vie (Savoir choisir, Savoir changer)",
+    "auteur": "Pierre La Rouzic et Mirko Mangolini",
+    "domaine": "Développement personnel",
+    "categorie": "Développement personnel / Orientation",
+    "langue": "Français",
+    "notes": "",
+    "isbn": ""
+  },
+  {
+    "id": "liv-90",
+    "cote": "EN-ROM-BAR-001",
+    "titre": "Underground to Canada",
+    "auteur": "Barbara Smucker",
+    "domaine": "Romans & Littérature",
+    "categorie": "Roman jeunesse / Historique (classique)",
+    "langue": "Anglais",
+    "notes": "Puffin Classics (introduction de Lawrence Hill)",
+    "isbn": ""
+  },
+  {
+    "id": "liv-91",
+    "cote": "FR-ROM-MAR-001",
+    "titre": "Une plume pour Pénélope",
+    "auteur": "Martine Latulippe et Julie St-Onge Drouin",
+    "domaine": "Romans & Littérature",
+    "categorie": "Roman jeunesse / Premières lectures",
+    "langue": "Français",
+    "notes": "Éd. FouLire",
+    "isbn": ""
+  },
+  {
+    "id": "liv-92",
+    "cote": "FR-ALB-ANA-001",
+    "titre": "Une soupe au caillou",
+    "auteur": "Anaïs Vaugelade",
+    "domaine": "Albums jeunesse",
+    "categorie": "Album jeunesse / Conte",
+    "langue": "Français",
+    "notes": "",
+    "isbn": ""
+  },
+  {
+    "id": "liv-93",
+    "cote": "EN-ALB-SUS-001",
+    "titre": "Up! How Families Around the World Carry Their Little Ones",
+    "auteur": "Susan Hughes",
+    "domaine": "Albums jeunesse",
+    "categorie": "Album jeunesse / Documentaire",
+    "langue": "Anglais",
+    "notes": "Illustrations : Ashley Barron",
+    "isbn": ""
+  },
+  {
+    "id": "liv-94",
+    "cote": "FR-ROM-MIC-001",
+    "titre": "Vendredi ou la vie sauvage",
+    "auteur": "Michel Tournier",
+    "domaine": "Romans & Littérature",
+    "categorie": "Roman jeunesse / Aventure (classique)",
+    "langue": "Français",
+    "notes": "",
+    "isbn": ""
+  },
+  {
+    "id": "liv-95",
+    "cote": "FR-ROM-SOP-001",
+    "titre": "Virus à l'hôpital",
+    "auteur": "Sophie …*",
+    "domaine": "Romans & Littérature",
+    "categorie": "Roman jeunesse",
+    "langue": "Français",
+    "notes": "Prénom « Sophie » lisible, nom de famille illisible",
+    "isbn": ""
+  },
+  {
+    "id": "liv-96",
+    "cote": "EN-ROM-DAV-001",
+    "titre": "Young Cam Jansen and the Missing Cookie",
+    "auteur": "David A. Adler",
+    "domaine": "Romans & Littérature",
+    "categorie": "Roman jeunesse / Lecture graduée (mystère)",
+    "langue": "Anglais",
+    "notes": "Penguin Young Readers (Level 3) ; illustrations : Susanna Natti",
+    "isbn": ""
+  },
+  {
+    "id": "liv-97",
+    "cote": "FR-ROM-ALA-001",
+    "titre": "Zak le fantôme (SLURP!)",
+    "auteur": "Alain M. Bergeron",
+    "domaine": "Romans & Littérature",
+    "categorie": "Roman jeunesse / Fantastique",
+    "langue": "Français",
+    "notes": "",
+    "isbn": ""
+  },
+  {
+    "id": "liv-98",
+    "cote": "AR-REL-INC-001",
+    "titre": "آدم عليه السلام",
+    "auteur": "Non indiqué sur la couverture",
+    "domaine": "Religion & Spiritualité",
+    "categorie": "Religion (Islam) / Histoires des prophètes (jeunesse)",
+    "langue": "Arabe",
+    "notes": "Série قصص الأنبياء (illustration d'une pomme)",
+    "isbn": ""
+  },
+  {
+    "id": "liv-99",
+    "cote": "AR-REL-INC-002",
+    "titre": "أدعية وأذكار",
+    "auteur": "Peu lisible*",
+    "domaine": "Religion & Spiritualité",
+    "categorie": "Religion (Islam) / Invocations",
+    "langue": "Arabe",
+    "notes": "Sous-titre semble indiquer « من الكتاب والسنة » ; texte orange en bas de couverture trop flou pour confirmer l'auteur ou l'éditeur",
+    "isbn": ""
+  },
+  {
+    "id": "liv-100",
+    "cote": "AR-REL-SWS-001",
+    "titre": "أمهات المؤمنين والعظيمات",
+    "auteur": "سوسن النمر",
+    "domaine": "Religion & Spiritualité",
+    "categorie": "Religion (Islam) / Biographies (jeunesse)",
+    "langue": "Arabe",
+    "notes": "Sous-titre : للأطفال والناشئة ; éd. دار ابن حزم",
+    "isbn": ""
+  },
+  {
+    "id": "liv-101",
+    "cote": "AR-DEV-DYL-001",
+    "titre": "أنصت! : فن التواصل بفاعلية",
+    "auteur": "ديل كارنيجي أند أسوشيتس (Dale Carnegie & Associates)",
+    "domaine": "Développement personnel",
+    "categorie": "Développement personnel / Communication",
+    "langue": "Arabe",
+    "notes": "",
+    "isbn": ""
+  },
+  {
+    "id": "liv-102",
+    "cote": "AR-REL-INC-003",
+    "titre": "أيوب وذو الكفل",
+    "auteur": "Non indiqué sur la couverture",
+    "domaine": "Religion & Spiritualité",
+    "categorie": "Religion (Islam) / Histoires des prophètes (jeunesse)",
+    "langue": "Arabe",
+    "notes": "Série قصص الأنبياء",
+    "isbn": ""
+  },
+  {
+    "id": "liv-103",
+    "cote": "AR-REL-INC-004",
+    "titre": "إبراهيم عليه السلام",
+    "auteur": "Non indiqué sur la couverture",
+    "domaine": "Religion & Spiritualité",
+    "categorie": "Religion (Islam) / Histoires des prophètes (jeunesse)",
+    "langue": "Arabe",
+    "notes": "Série قصص الأنبياء (illustration de la Kaaba)",
+    "isbn": ""
+  },
+  {
+    "id": "liv-104",
+    "cote": "AR-REL-INC-005",
+    "titre": "إسماعيل عليه السلام",
+    "auteur": "Non indiqué sur la couverture",
+    "domaine": "Religion & Spiritualité",
+    "categorie": "Religion (Islam) / Histoires des prophètes (jeunesse)",
+    "langue": "Arabe",
+    "notes": "Série قصص الأنبياء (illustration d'un bélier)",
+    "isbn": ""
+  },
+  {
+    "id": "liv-105",
+    "cote": "AR-EDU-INC-001",
+    "titre": "اقرأ واكتب.. حروف الهجاء",
+    "auteur": "Non indiqué sur la couverture",
+    "domaine": "Éducation & Pédagogie",
+    "categorie": "Apprentissage / Alphabet / Cahier d'activités (jeunesse)",
+    "langue": "Arabe",
+    "notes": "",
+    "isbn": ""
+  },
+  {
+    "id": "liv-106",
+    "cote": "AR-DEV-RWB-001",
+    "titre": "الأب الغني والأب الفقير",
+    "auteur": "روبرت تي. كيوساكي (Robert T. Kiyosaki)",
+    "domaine": "Développement personnel",
+    "categorie": "Finances personnelles / Développement personnel",
+    "langue": "Arabe",
+    "notes": "",
+    "isbn": ""
+  },
+  {
+    "id": "liv-107",
+    "cote": "AR-ROM-INC-001",
+    "titre": "الأفيسية*",
+    "auteur": "Peu lisible*",
+    "domaine": "Romans & Littérature",
+    "categorie": "Littérature / Poésie ou essai*",
+    "langue": "Arabe",
+    "notes": "Calligraphie stylisée difficile à lire avec certitude (semble être « الأفيسية » ou « الأقيسية ») ; bandeau rouge supérieur avec le chiffre (1), portrait masculin en noir et blanc, éditeur en bas peu net — à confirmer",
+    "isbn": ""
+  },
+  {
+    "id": "liv-108",
+    "cote": "AR-CON-INC-001",
+    "titre": "الأميرة النائمة",
+    "auteur": "Non indiqué sur la couverture",
+    "domaine": "Contes",
+    "categorie": "Conte jeunesse / Fantastique",
+    "langue": "Arabe",
+    "notes": "Logo en bas semblant indiquer « الزيتونة للتعلم واليسر » (à confirmer) ; édition distincte de « الجميلة النائمة » déjà au catalogue",
+    "isbn": ""
+  },
+  {
+    "id": "liv-109",
+    "cote": "AR-HIS-AHM-001",
+    "titre": "الانتفاضة…* (تاريخ / ملحمة الانتفاضة…؟)",
+    "auteur": "د. أحمد محمود صيام*",
+    "domaine": "Histoire & Biographies",
+    "categorie": "Histoire / Politique",
+    "langue": "Arabe",
+    "notes": "Titre en calligraphie géométrique jaune difficile à lire en entier (illustration : drapeau palestinien, mosquée Al-Aqsa, manifestants) ; nom de l'auteur en haut et éditeur en bas à confirmer",
+    "isbn": ""
+  },
+  {
+    "id": "liv-110",
+    "cote": "AR-DOC-INC-001",
+    "titre": "البحر",
+    "auteur": "Non indiqué sur la couverture",
+    "domaine": "Documentaires & Guides",
+    "categorie": "Documentaire jeunesse / Animaux / Nature",
+    "langue": "Arabe",
+    "notes": "Série en haut dans le ruban rouge peu nette (« مصوّر الصغار » ou « موسوعة الصغار »), à confirmer",
+    "isbn": ""
+  },
+  {
+    "id": "liv-111",
+    "cote": "AR-REL-WZA-001",
+    "titre": "التربية الإسلامية (السنة الثالثة من التعليم الأساسي)",
+    "auteur": "وزارة التربية الوطنية (المملكة المغربية)",
+    "domaine": "Religion & Spiritualité",
+    "categorie": "Manuel scolaire / Religion (Islam)",
+    "langue": "Arabe",
+    "notes": "Programme officiel marocain",
+    "isbn": ""
+  },
+  {
+    "id": "liv-112",
+    "cote": "AR-CON-INC-002",
+    "titre": "الجميلة النائمة",
+    "auteur": "Non indiqué sur la couverture",
+    "domaine": "Contes",
+    "categorie": "Conte jeunesse / Fantastique",
+    "langue": "Arabe",
+    "notes": "Série أروع القصص العالمية (n° 6) ; adaptation de La Belle au bois dormant",
+    "isbn": ""
+  },
+  {
+    "id": "liv-113",
+    "cote": "AR-EDU-INC-002",
+    "titre": "الحروف العربية",
+    "auteur": "Non indiqué sur la couverture",
+    "domaine": "Éducation & Pédagogie",
+    "categorie": "Apprentissage / Alphabet / Jeunesse",
+    "langue": "Arabe",
+    "notes": "Encadré bleu en haut à gauche peu net (semble indiquer « المستوى الثاني »), à confirmer",
+    "isbn": ""
+  },
+  {
+    "id": "liv-114",
+    "cote": "AR-CON-INC-003",
+    "titre": "الراعي الشجاع",
+    "auteur": "Non indiqué sur la couverture (دار المعارف)",
+    "domaine": "Contes",
+    "categorie": "Conte jeunesse / Aventure",
+    "langue": "Arabe",
+    "notes": "Série المكتبة الخضراء للأطفال",
+    "isbn": ""
+  },
+  {
+    "id": "liv-115",
+    "cote": "AR-CON-YAQ-001",
+    "titre": "الرحلة العجيبة لعروس النيل",
+    "auteur": "يعقوب الشاروني*",
+    "domaine": "Contes",
+    "categorie": "Conte jeunesse / Aventure",
+    "langue": "Arabe",
+    "notes": "Série المكتبة الخضراء للأطفال (دار المعارف) ; nom écrit en très petits caractères sous le titre, peu net à l'écran, à confirmer",
+    "isbn": ""
+  },
+  {
+    "id": "liv-116",
+    "cote": "AR-ALB-INC-001",
+    "titre": "الرحمة",
+    "auteur": "Non indiqué sur la couverture",
+    "domaine": "Albums jeunesse",
+    "categorie": "Album jeunesse / Éducation et valeurs",
+    "langue": "Arabe",
+    "notes": "Série الخير* (intitulé exact peu net) ; petite icône DVD/CD visible en bas à gauche — à confirmer",
+    "isbn": ""
+  },
+  {
+    "id": "liv-117",
+    "cote": "AR-CON-INC-004",
+    "titre": "الشاطر محفوظ",
+    "auteur": "Non indiqué sur la couverture (دار المعارف)",
+    "domaine": "Contes",
+    "categorie": "Conte jeunesse / Aventure",
+    "langue": "Arabe",
+    "notes": "Série المكتبة الخضراء للأشبال / للأطفال (n° 9)",
+    "isbn": ""
+  },
+  {
+    "id": "liv-118",
+    "cote": "AR-DOC-INC-002",
+    "titre": "الصفوة : موسوعة الناشئة",
+    "auteur": "Non indiqué sur la couverture (منشورات عكاظ)",
+    "domaine": "Documentaires & Guides",
+    "categorie": "Encyclopédie / Documentaire jeunesse",
+    "langue": "Arabe",
+    "notes": "",
+    "isbn": ""
+  },
+  {
+    "id": "liv-119",
+    "cote": "AR-REL-ABR-001",
+    "titre": "الطريق إلى القرآن",
+    "auteur": "إبراهيم السكران",
+    "domaine": "Religion & Spiritualité",
+    "categorie": "Religion (Islam) / Méditation et spiritualité",
+    "langue": "Arabe",
+    "notes": "",
+    "isbn": ""
+  },
+  {
+    "id": "liv-120",
+    "cote": "AR-REL-ABD-001",
+    "titre": "الطعام في القرآن الكريم",
+    "auteur": "عبد المنعم الهاشمي",
+    "domaine": "Religion & Spiritualité",
+    "categorie": "Religion (Islam) / Documentaire / Alimentation",
+    "langue": "Arabe",
+    "notes": "Série سلسلة الطعام في القرآن الكريم ; éd. دار ابن حزم",
+    "isbn": ""
+  },
+  {
+    "id": "liv-121",
+    "cote": "AR-REL-INC-006",
+    "titre": "الهجرة إلى المدينة",
+    "auteur": "Peu lisible*",
+    "domaine": "Religion & Spiritualité",
+    "categorie": "Religion (Islam) / Sira / Histoire (jeunesse)",
+    "langue": "Arabe",
+    "notes": "Bandeau supérieur semblant indiquer « السيرة النبوية » ; mentions d'auteur/éditeur en bas illisibles — à confirmer",
+    "isbn": ""
+  },
+  {
+    "id": "liv-122",
+    "cote": "AR-CON-INC-005",
+    "titre": "الوزير الحكيم",
+    "auteur": "Non indiqué sur la couverture (دار المعارف)",
+    "domaine": "Contes",
+    "categorie": "Conte jeunesse",
+    "langue": "Arabe",
+    "notes": "Série المكتبة الخضراء للأطفال",
+    "isbn": ""
+  },
+  {
+    "id": "liv-123",
+    "cote": "AR-DEV-LTY-001",
+    "titre": "بصمات على ولدي",
+    "auteur": "لطيفة البحيري*",
+    "domaine": "Développement personnel",
+    "categorie": "Éducation / Parentalité",
+    "langue": "Arabe",
+    "notes": "Nom en bas à droite peu net (semble être « لطيفة البحيري » ou « طيبة البحيري ») — à confirmer",
+    "isbn": ""
+  },
+  {
+    "id": "liv-124",
+    "cote": "AR-CON-INC-006",
+    "titre": "بنات الصياد",
+    "auteur": "Non indiqué sur la couverture (دار المعارف)",
+    "domaine": "Contes",
+    "categorie": "Conte jeunesse / Fiction",
+    "langue": "Arabe",
+    "notes": "Série المكتبة الخضراء للأطفال",
+    "isbn": ""
+  },
+  {
+    "id": "liv-125",
+    "cote": "AR-ALB-INC-002",
+    "titre": "ثلاث ثمار توت",
+    "auteur": "Non indiqué sur la couverture",
+    "domaine": "Albums jeunesse",
+    "categorie": "Album jeunesse / Conte",
+    "langue": "Arabe",
+    "notes": "Petit logo éditeur en bas trop petit pour être lu avec certitude",
+    "isbn": ""
+  },
+  {
+    "id": "liv-126",
+    "cote": "AR-HIS-INC-001",
+    "titre": "جابر بن حيان : شيخ الكيميائيين",
+    "auteur": "Non indiqué sur la couverture",
+    "domaine": "Histoire & Biographies",
+    "categorie": "Biographie / Sciences / Histoire (jeunesse)",
+    "langue": "Arabe",
+    "notes": "Bandeau supérieur peu net (semble indiquer « علماء المسلمين » ou similaire)",
+    "isbn": ""
+  },
+  {
+    "id": "liv-127",
+    "cote": "AR-CON-INC-007",
+    "titre": "جاك والفاصوليا العملاقة",
+    "auteur": "Non indiqué sur la couverture",
+    "domaine": "Contes",
+    "categorie": "Conte jeunesse / Fantastique",
+    "langue": "Arabe",
+    "notes": "Série كتابي الكبير عالم الحكايات* (intitulé exact à confirmer)",
+    "isbn": ""
+  },
+  {
+    "id": "liv-128",
+    "cote": "AR-REL-INC-007",
+    "titre": "حال السلف في رمضان",
+    "auteur": "Non indiqué sur la couverture (DARUSSALAM)",
+    "domaine": "Religion & Spiritualité",
+    "categorie": "Religion (Islam) / Spiritualité (Ramadan)",
+    "langue": "Arabe",
+    "notes": "Mention sous le titre ou à l'intérieur du cadre doré trop petite pour être lue avec certitude",
+    "isbn": ""
+  },
+  {
+    "id": "liv-129",
+    "cote": "AR-EDU-MHD-001",
+    "titre": "حروفي الجميلة",
+    "auteur": "مهدي حمادة*",
+    "domaine": "Éducation & Pédagogie",
+    "categorie": "Apprentissage / Alphabet / Jeunesse",
+    "langue": "Arabe",
+    "notes": "Mention sous le titre peu nette (semble être « مهدي حمادة ») — à confirmer",
+    "isbn": ""
+  },
+  {
+    "id": "liv-130",
+    "cote": "AR-DEV-INC-001",
+    "titre": "حكم وأقوال حديثة*",
+    "auteur": "Peu lisible*",
+    "domaine": "Développement personnel",
+    "categorie": "Développement personnel / Citations et sagesses",
+    "langue": "Arabe",
+    "notes": "Deuxième ligne légèrement floue (« حديثة » ou « جديدة ») ; logo éditeur en bas peu net, à confirmer",
+    "isbn": ""
+  },
+  {
+    "id": "liv-131",
+    "cote": "AR-REL-MHM-001",
+    "titre": "حياة الصحابة للأطفال",
+    "auteur": "محمد أحمد الطاهر*",
+    "domaine": "Religion & Spiritualité",
+    "categorie": "Religion (Islam) / Biographies (jeunesse)",
+    "langue": "Arabe",
+    "notes": "Série سلسلة كتب الأطفال ; mention « إعداد » partiellement masquée par le minaret (semble être « محمد أحمد الطاهر » ou « محمد أحمد الظاهر ») — à confirmer",
+    "isbn": ""
+  },
+  {
+    "id": "liv-132",
+    "cote": "AR-REL-INC-008",
+    "titre": "خالد بن الوليد",
+    "auteur": "Peu lisible*",
+    "domaine": "Religion & Spiritualité",
+    "categorie": "Religion (Islam) / Histoire / Biographie (jeunesse)",
+    "langue": "Arabe",
+    "notes": "Série قصص الصحابة ; petit texte sous le titre illisible — à confirmer",
+    "isbn": ""
+  },
+  {
+    "id": "liv-133",
+    "cote": "AR-REL-INC-009",
+    "titre": "داود وسليمان",
+    "auteur": "Non indiqué sur la couverture",
+    "domaine": "Religion & Spiritualité",
+    "categorie": "Religion (Islam) / Histoires des prophètes (jeunesse)",
+    "langue": "Arabe",
+    "notes": "Série قصص الأنبياء",
+    "isbn": ""
+  },
+  {
+    "id": "liv-134",
+    "cote": "AR-REL-INC-010",
+    "titre": "دعاء الرسول*",
+    "auteur": "Peu lisible*",
+    "domaine": "Religion & Spiritualité",
+    "categorie": "Religion (Islam) / Invocations ou Sira",
+    "langue": "Arabe",
+    "notes": "Titre calligraphié sur fond beige peu net (semble être « دعاء الرسول » ou « وفاء الرسول ») ; mention d'éditeur/auteur en bas trop petite, à confirmer",
+    "isbn": ""
+  },
+  {
+    "id": "liv-135",
+    "cote": "AR-ALB-INC-003",
+    "titre": "دعاء ولعبة الألوان",
+    "auteur": "Peu lisible*",
+    "domaine": "Albums jeunesse",
+    "categorie": "Album jeunesse / Conte éducatif",
+    "langue": "Arabe",
+    "notes": "Nom d'auteur ou d'éditeur au bas de la couverture trop flou à l'écran, à confirmer",
+    "isbn": ""
+  },
+  {
+    "id": "liv-136",
+    "cote": "AR-REL-INC-011",
+    "titre": "دليلك … (للحج والعمرة؟)*",
+    "auteur": "Peu lisible*",
+    "domaine": "Religion & Spiritualité",
+    "categorie": "Religion (Islam) / Guide pratique (Hajj et Omra)",
+    "langue": "Arabe",
+    "notes": "« دليلك » lisible avec photo de la Kaaba ; sous-titre calligraphié bleu/noir peu net (semble porter sur le Hajj et la Omra), auteur/éditeur non lisibles",
+    "isbn": ""
+  },
+  {
+    "id": "liv-137",
+    "cote": "AR-CON-INC-008",
+    "titre": "دنانير لبلبة",
+    "auteur": "Non indiqué sur la couverture (دار المعارف)",
+    "domaine": "Contes",
+    "categorie": "Conte jeunesse / Fiction",
+    "langue": "Arabe",
+    "notes": "Série المكتبة الخضراء للأطفال",
+    "isbn": ""
+  },
+  {
+    "id": "liv-138",
+    "cote": "AR-ROM-INC-002",
+    "titre": "زرع وحصاد",
+    "auteur": "Non indiqué sur la couverture",
+    "domaine": "Romans & Littérature",
+    "categorie": "Roman jeunesse / Lecture graduée",
+    "langue": "Arabe",
+    "notes": "Série أنا أقرأ بنفسي (المستوى 5)",
+    "isbn": ""
+  },
+  {
+    "id": "liv-139",
+    "cote": "AR-REL-INC-012",
+    "titre": "زكريا ويحيى",
+    "auteur": "Non indiqué sur la couverture",
+    "domaine": "Religion & Spiritualité",
+    "categorie": "Religion (Islam) / Histoires des prophètes (jeunesse)",
+    "langue": "Arabe",
+    "notes": "Série قصص الأنبياء (illustration d'un arbre) ; édition différente de « زكريا ويحيى عليهما السلام » déjà présente au catalogue",
+    "isbn": ""
+  },
+  {
+    "id": "liv-140",
+    "cote": "AR-REL-INC-013",
+    "titre": "زكريا ويحيى عليهما السلام",
+    "auteur": "Non indiqué sur la couverture",
+    "domaine": "Religion & Spiritualité",
+    "categorie": "Religion (Islam) / Histoires des prophètes (jeunesse)",
+    "langue": "Arabe",
+    "notes": "Série قصص الأنبياء ; logo d'éditeur au bas de la couverture peu lisible",
+    "isbn": ""
+  },
+  {
+    "id": "liv-141",
+    "cote": "AR-REL-SYK-001",
+    "titre": "زيارة القبور الشرعية والشركية",
+    "auteur": "شيخ الإسلام ابن تيمية",
+    "domaine": "Religion & Spiritualité",
+    "categorie": "Religion (Islam) / Théologie (Aqida)",
+    "langue": "Arabe",
+    "notes": "",
+    "isbn": ""
+  },
+  {
+    "id": "liv-142",
+    "cote": "AR-CON-INC-009",
+    "titre": "سر العلبة الذهبية",
+    "auteur": "Non indiqué sur la couverture (دار المعارف)",
+    "domaine": "Contes",
+    "categorie": "Conte jeunesse / Fiction",
+    "langue": "Arabe",
+    "notes": "Série المكتبة الخضراء للأطفال",
+    "isbn": ""
+  },
+  {
+    "id": "liv-143",
+    "cote": "AR-REL-HMD-001",
+    "titre": "سلمان الفارسي رضي الله عنه",
+    "auteur": "حمدي سليم",
+    "domaine": "Religion & Spiritualité",
+    "categorie": "Religion (Islam) / Biographies / Histoire (jeunesse)",
+    "langue": "Arabe",
+    "notes": "Série قصص الصحابة ; إعداد : حمدي سليم ; رسوم : نانسي البحر - هبة ناجي",
+    "isbn": ""
+  },
+  {
+    "id": "liv-144",
+    "cote": "AR-REL-INC-014",
+    "titre": "شعيب خطيب الأنبياء*",
+    "auteur": "Non indiqué sur la couverture",
+    "domaine": "Religion & Spiritualité",
+    "categorie": "Religion (Islam) / Histoires des prophètes (jeunesse)",
+    "langue": "Arabe",
+    "notes": "Série قصص الأنبياء (illustration d'une balance) ; fin du titre peu nette, semble être « شعيب خطيب الأنبياء » — à confirmer",
+    "isbn": ""
+  },
+  {
+    "id": "liv-145",
+    "cote": "AR-REL-INC-015",
+    "titre": "صالح عليه السلام",
+    "auteur": "Non indiqué sur la couverture",
+    "domaine": "Religion & Spiritualité",
+    "categorie": "Religion (Islam) / Histoires des prophètes (jeunesse)",
+    "langue": "Arabe",
+    "notes": "Série قصص الأنبياء (illustration de chameaux)",
+    "isbn": ""
+  },
+  {
+    "id": "liv-146",
+    "cote": "AR-REL-INC-016",
+    "titre": "طفولة النبي ﷺ وشبابه",
+    "auteur": "Peu lisible*",
+    "domaine": "Religion & Spiritualité",
+    "categorie": "Religion (Islam) / Biographie (jeunesse)",
+    "langue": "Arabe",
+    "notes": "Série سلسلة السيرة النبوية ; mentions « إعداد: … » et « رسوم: … » sous le titre, mais les noms sont trop petits pour être lus avec certitude",
+    "isbn": ""
+  },
+  {
+    "id": "liv-147",
+    "cote": "AR-HIS-INC-002",
+    "titre": "عبد الكريم الخطابي",
+    "auteur": "Non indiqué sur la couverture",
+    "domaine": "Histoire & Biographies",
+    "categorie": "Histoire / Biographie (jeunesse)",
+    "langue": "Arabe",
+    "notes": "Série الأمير المجاهد",
+    "isbn": ""
+  },
+  {
+    "id": "liv-148",
+    "cote": "AR-ROM-INC-003",
+    "titre": "عنوان غير واضح (…وطن سعاد…؟)*",
+    "auteur": "Peu lisible*",
+    "domaine": "Romans & Littérature",
+    "categorie": "Littérature / Jeunesse (à confirmer)*",
+    "langue": "Arabe",
+    "notes": "Couverture rose/orange/verte avec motif géométrique/floral ; titre stylisé jaune/bleu difficile à lire (semble inclure « …وطن سعاد… »), à confirmer",
+    "isbn": ""
+  },
+  {
+    "id": "liv-149",
+    "cote": "AR-REL-INC-017",
+    "titre": "عنوان غير واضح (couverture vert menthe et rose)*",
+    "auteur": "Peu lisible*",
+    "domaine": "Religion & Spiritualité",
+    "categorie": "Religion / Essai (à confirmer)*",
+    "langue": "Arabe",
+    "notes": "Couverture vert menthe (haut) et rose (bas) ; calligraphie dorée à très faible contraste et texte blanc en bas illisibles — photo rapprochée nécessaire",
+    "isbn": ""
+  },
+  {
+    "id": "liv-150",
+    "cote": "AR-REL-INC-018",
+    "titre": "عنوان غير واضح (mosquée / ciel étoilé)*",
+    "auteur": "Peu lisible*",
+    "domaine": "Religion & Spiritualité",
+    "categorie": "Religion (Islam) / Jeunesse*",
+    "langue": "Arabe",
+    "notes": "Illustration de mosquée jaune/orange à minaret sous un ciel étoilé et fleurs ; bandeau supérieur gris-bleu en calligraphie blanche trop flou pour être lu",
+    "isbn": ""
+  },
+  {
+    "id": "liv-151",
+    "cote": "AR-REL-INC-019",
+    "titre": "عنوان غير واضح (إدريس / إلياس…؟)*",
+    "auteur": "Non indiqué sur la couverture",
+    "domaine": "Religion & Spiritualité",
+    "categorie": "Religion (Islam) / Histoires des prophètes (jeunesse)",
+    "langue": "Arabe",
+    "notes": "Série قصص الأنبياء (illustration de falaise/canyon et mer) ; titre trop flou pour être lu avec certitude — à confirmer",
+    "isbn": ""
+  },
+  {
+    "id": "liv-152",
+    "cote": "AR-REL-INC-020",
+    "titre": "عنوان غير واضح 1 (série à cadre doré — pavillon sur l'eau)*",
+    "auteur": "Peu lisible*",
+    "domaine": "Religion & Spiritualité",
+    "categorie": "Conte / Religion (jeunesse, à confirmer)*",
+    "langue": "Arabe",
+    "notes": "Fait partie d'une série de 3 livres assortis à cadre doré/arche ; bandeau rouge en haut trop flou pour lire le titre (illustration : bâtiment/bateau sur l'eau)",
+    "isbn": ""
+  },
+  {
+    "id": "liv-153",
+    "cote": "AR-REL-INC-021",
+    "titre": "عنوان غير واضح 2 (série à cadre doré — scène au toit rouge/table)*",
+    "auteur": "Peu lisible*",
+    "domaine": "Religion & Spiritualité",
+    "categorie": "Conte / Religion (jeunesse, à confirmer)*",
+    "langue": "Arabe",
+    "notes": "Même série à cadre doré/arche que le précédent ; bandeau supérieur rose/rouge trop flou pour lire le titre",
+    "isbn": ""
+  },
+  {
+    "id": "liv-154",
+    "cote": "AR-REL-INC-022",
+    "titre": "عنوان غير واضح 3 (série à cadre doré — livre ouvert dans le ciel)*",
+    "auteur": "Peu lisible*",
+    "domaine": "Religion & Spiritualité",
+    "categorie": "Conte / Religion (jeunesse, à confirmer)*",
+    "langue": "Arabe",
+    "notes": "Même série à cadre doré/arche ; illustration d'un livre/Coran ouvert lumineux ; bandeau supérieur trop flou pour confirmer le titre",
+    "isbn": ""
+  },
+  {
+    "id": "liv-155",
+    "cote": "AR-REL-INC-023",
+    "titre": "عيسى",
+    "auteur": "Non indiqué sur la couverture",
+    "domaine": "Religion & Spiritualité",
+    "categorie": "Religion (Islam) / Histoires des prophètes (jeunesse)",
+    "langue": "Arabe",
+    "notes": "Série قصص الأنبياء (illustration d'une colombe)",
+    "isbn": ""
+  },
+  {
+    "id": "liv-156",
+    "cote": "AR-ALB-INC-004",
+    "titre": "في المواصلات",
+    "auteur": "Non indiqué sur la couverture",
+    "domaine": "Albums jeunesse",
+    "categorie": "Album jeunesse / Éducation et savoir-vivre",
+    "langue": "Arabe",
+    "notes": "Rubrique : الآداب والسلوك",
+    "isbn": ""
+  },
+  {
+    "id": "liv-157",
+    "cote": "AR-REL-INC-024",
+    "titre": "قصص رواها النبي للأطفال",
+    "auteur": "Non indiqué sur la couverture",
+    "domaine": "Religion & Spiritualité",
+    "categorie": "Religion (Islam) / Histoires / Jeunesse",
+    "langue": "Arabe",
+    "notes": "Sous-titre : من قصص القرآن والسنة النبوية ; logo éditeur en bas à gauche peu lisible",
+    "isbn": ""
+  },
+  {
+    "id": "liv-158",
+    "cote": "AR-ROM-AHM-001",
+    "titre": "كتاب الأدغال",
+    "auteur": "أحمد محمد …*",
+    "domaine": "Romans & Littérature",
+    "categorie": "Roman jeunesse / Aventure (classique)",
+    "langue": "Arabe",
+    "notes": "Mention « تأليف: أحمد محمد … » ; nom de famille peu lisible à l'écran, à confirmer (adaptation de The Jungle Book)",
+    "isbn": ""
+  },
+  {
+    "id": "liv-159",
+    "cote": "AR-ALB-SAR-001",
+    "titre": "ما بها جدتي",
+    "auteur": "سارة شحادة*",
+    "domaine": "Albums jeunesse",
+    "categorie": "Album jeunesse / Conte / Famille",
+    "langue": "Arabe",
+    "notes": "Prénom en petits caractères en haut à droite (« سارة شحادة », semble être la même autrice que « مغامرة الحروف »), à confirmer",
+    "isbn": ""
+  },
+  {
+    "id": "liv-160",
+    "cote": "AR-REL-INC-025",
+    "titre": "معجزات سيدنا عيسى - عليه السلام -",
+    "auteur": "Non indiqué sur la couverture",
+    "domaine": "Religion & Spiritualité",
+    "categorie": "Religion (Islam) / Histoires des prophètes (jeunesse)",
+    "langue": "Arabe",
+    "notes": "Édition bilingue AR/FR (n° 4) — titre FR : « Multiples Miracles accordés à notre Maître 'Îsâ » ; mention en bas peu lisible",
+    "isbn": ""
+  },
+  {
+    "id": "liv-161",
+    "cote": "AR-EDU-SAR-001",
+    "titre": "مغامرة الحروف",
+    "auteur": "سارة شحادة",
+    "domaine": "Éducation & Pédagogie",
+    "categorie": "Apprentissage / Alphabet / Cahier d'activités (jeunesse)",
+    "langue": "Arabe",
+    "notes": "الجزء الثاني ; sous-titre : أشكال وحركات الحروف بالنسخ مع أنشطة تفاعلية ; رسوم : هادي عبد الرحمن",
+    "isbn": ""
+  },
+  {
+    "id": "liv-162",
+    "cote": "AR-REL-INC-026",
+    "titre": "نوح",
+    "auteur": "Non indiqué sur la couverture",
+    "domaine": "Religion & Spiritualité",
+    "categorie": "Religion (Islam) / Histoires des prophètes (jeunesse)",
+    "langue": "Arabe",
+    "notes": "Série قصص الأنبياء (illustration de l'arche)",
+    "isbn": ""
+  },
+  {
+    "id": "liv-163",
+    "cote": "AR-ROM-NJY-001",
+    "titre": "نور الله",
+    "auteur": "نجيب الكيلاني",
+    "domaine": "Romans & Littérature",
+    "categorie": "Roman / Littérature arabe (historique / religieux)",
+    "langue": "Arabe",
+    "notes": "Série روايات نجيب الكيلاني (n° 25)",
+    "isbn": ""
+  },
+  {
+    "id": "liv-164",
+    "cote": "AR-REL-INC-027",
+    "titre": "يوسف",
+    "auteur": "Non indiqué sur la couverture",
+    "domaine": "Religion & Spiritualité",
+    "categorie": "Religion (Islam) / Histoires des prophètes (jeunesse)",
+    "langue": "Arabe",
+    "notes": "Série قصص الأنبياء",
+    "isbn": ""
+  },
+  {
+    "id": "liv-165",
+    "cote": "AR-HIS-INC-003",
+    "titre": "يوسف بن تاشفين",
+    "auteur": "Non indiqué sur la couverture",
+    "domaine": "Histoire & Biographies",
+    "categorie": "Histoire / Biographie (jeunesse)",
+    "langue": "Arabe",
+    "notes": "Série أمير المرابطين",
+    "isbn": ""
+  },
+  {
+    "id": "liv-166",
+    "cote": "AR-REL-INC-028",
+    "titre": "يوشع عليه السلام",
+    "auteur": "Non indiqué sur la couverture",
+    "domaine": "Religion & Spiritualité",
+    "categorie": "Religion (Islam) / Histoires des prophètes (jeunesse)",
+    "langue": "Arabe",
+    "notes": "Collection روائع قصص الأنبياء* (intitulé exact à confirmer) ; étiquette « 02 Q Y » sur la couverture",
+    "isbn": ""
+  },
+  {
+    "id": "liv-167",
+    "cote": "AR-REL-INC-029",
+    "titre": "يونس عليه السلام",
+    "auteur": "Non indiqué sur la couverture",
+    "domaine": "Religion & Spiritualité",
+    "categorie": "Religion (Islam) / Histoires des prophètes (jeunesse)",
+    "langue": "Arabe",
+    "notes": "Série قصص الأنبياء (illustration de la baleine) ; présent en 2 exemplaires identiques dans la vidéo",
+    "isbn": ""
+  }
+];
+
+    function createInitialData() {
+      return {
+        livres: INITIAL_BOOKS.map(b => ({ ...b })),
+        emprunts: []
+      };
+    }
+
+    /**
+     * =========================================================================
+     * 3. COUCHE DONNÉES (STATE + LOCALSTORAGE)
+     * =========================================================================
+     */
+    let db = loadData();
+    let activeTab = 'catalogue';
+    let selectedStatusFilter = 'Tous';
+    let filterVerifyOnly = false;
+    let currentModalBookId = null;
+    let isEditMode = false;
+    let deletePendingConfirm = false;
+    let resetPendingConfirm = false;
+
+    function loadData() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed.livres) && Array.isArray(parsed.emprunts)) {
+            return parsed;
+          }
+        }
+      } catch (e) {
+        console.warn('Impossible de lire localStorage, chargement des données initiales.', e);
+      }
+      const initial = createInitialData();
+      saveData(initial);
+      return initial;
+    }
+
+    function saveData(data = db) {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+      } catch (e) {
+        console.error('Erreur sauvegarde localStorage:', e);
+      }
+    }
+
+    function getActiveEmprunt(livreId) {
+      return db.emprunts.find(e => e.livreId === livreId && !e.dateRetourReelle) || null;
+    }
+
+    function getBookHistory(livreId) {
+      return db.emprunts
+        .filter(e => e.livreId === livreId)
+        .sort((a, b) => (b.dateEmprunt || '').localeCompare(a.dateEmprunt || ''));
+    }
+
+    function getBookStatus(livreId) {
+      const actif = getActiveEmprunt(livreId);
+      if (!actif) return 'Disponible';
+      if (actif.dateExpiration < todayISO()) return 'En retard';
+      return 'Emprunté';
+    }
+
+    function isUnknownAuthor(auteur) {
+      const low = (auteur || '').trim().toLowerCase();
+      return !low || low.startsWith('non indiqué') || low.startsWith('peu lisible');
+    }
+
+    function needsVerification(livre) {
+      const fields = [livre.titre, livre.auteur, livre.categorie, livre.notes].join(' ');
+      return fields.includes('*') || fields.toLowerCase().includes('à confirmer') || fields.toLowerCase().includes('peu lisible');
+    }
+
+    function mapDomainFromCategorie(cat) {
+      const c = (cat || '').toLowerCase();
+      if (['religion', 'coran', 'islam', 'sira', 'prophèt', 'aqida'].some(k => c.includes(k))) return 'Religion & Spiritualité';
+      if (['manga', 'bande dessinée'].some(k => c.includes(k))) return 'BD & Manga';
+      if (['apprentissage', 'alphabet', 'pédagogique', 'manuel'].some(k => c.includes(k))) return 'Éducation & Pédagogie';
+      if (['développement personnel', 'finances', 'parentalité'].some(k => c.includes(k))) return 'Développement personnel';
+      if (['album', 'imagier'].some(k => c.includes(k))) return 'Albums jeunesse';
+      if (c.includes('conte')) return 'Contes';
+      if (['roman', 'nouvelles', 'littérature'].some(k => c.includes(k))) return 'Romans & Littérature';
+      if (['documentaire', 'atlas', 'encyclopédie', 'guide pratique', 'droit'].some(k => c.includes(k))) return 'Documentaires & Guides';
+      if (['biographie', 'mémoires', 'témoignage', 'histoire'].some(k => c.includes(k))) return 'Histoire & Biographies';
+      if (c.includes('jeux')) return 'Jeux & Activités';
+      return 'Autres';
+    }
+
+    /**
+     * Génération automatique de la cote [LANGUE]-[CAT]-[AUTEUR]-[NUMÉRO]
+     */
+    function extractAuthorCode(auteur) {
+      const raw = (auteur || '').trim();
+      if (isUnknownAuthor(raw)) return 'INC';
+      const stripped = raw.replace(/^(د\.|sir\s+)/i, '').trim();
+      const translit = [...stripped].map(ch => ARABIC_TRANSLIT[ch] || ch).join('');
+      const cleaned = translit
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-zA-Z]/g, '')
+        .toUpperCase();
+      return (cleaned.slice(0, 3) || 'AUT').padEnd(3, 'X');
+    }
+
+    function generateCote(langue, domaine, auteur, excludeId = null) {
+      const langCode = LANG_CODES[langue] || 'XX';
+      const domCode = DOMAIN_CODES[domaine] || 'GEN';
+      const autCode = extractAuthorCode(auteur);
+      const prefix = `${langCode}-${domCode}-${autCode}-`;
+
+      let maxNum = 0;
+      db.livres.forEach(l => {
+        if (l.id === excludeId) return;
+        if (l.cote && l.cote.startsWith(prefix)) {
+          const numPart = parseInt(l.cote.slice(prefix.length), 10);
+          if (!isNaN(numPart) && numPart > maxNum) maxNum = numPart;
+        }
+      });
+      return `${prefix}${String(maxNum + 1).padStart(3, '0')}`;
+    }
+
+    /**
+     * =========================================================================
+     * 4. COMPOSANTS UI (BADGES, NOTIFICATIONS TOAST)
+     * =========================================================================
+     */
+    function statusBadgeHTML(statut) {
+      if (statut === 'Disponible') {
+        return `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800 border border-emerald-200"><span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>Disponible</span>`;
+      }
+      if (statut === 'Emprunté') {
+        return `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-100 text-amber-800 border border-amber-200"><span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>Emprunté</span>`;
+      }
+      return `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-rose-100 text-rose-800 border border-rose-200"><span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span>En retard</span>`;
+    }
+
+    function langBadgeHTML(langue) {
+      const code = LANG_CODES[langue] || 'XX';
+      const styles = code === 'AR'
+        ? 'bg-sky-50 text-sky-800 border-sky-200'
+        : code === 'EN'
+          ? 'bg-indigo-50 text-indigo-800 border-indigo-200'
+          : 'bg-slate-100 text-slate-700 border-slate-200';
+      return `<span class="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-bold border ${styles}" title="${escapeHTML(langue)}">${code}</span>`;
+    }
+
+    function showToast(message, type = 'success') {
+      const container = document.getElementById('toast-container');
+      const colors = type === 'success'
+        ? 'bg-emerald-800 text-white border-emerald-600'
+        : 'bg-rose-700 text-white border-rose-500';
+      const el = document.createElement('div');
+      el.className = `pointer-events-auto rounded-xl border px-4 py-3 text-sm font-medium shadow-lg fade-in ${colors}`;
+      el.textContent = message;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transition = 'opacity 0.25s ease';
+        setTimeout(() => el.remove(), 250);
+      }, 3200);
+    }
+
+    /**
+     * =========================================================================
+     * 5. RENDU DES VUES (NAVIGATION, CATALOGUE, RETARDS, AJOUT)
+     * =========================================================================
+     */
+    function switchTab(tabName) {
+      activeTab = tabName;
+      ['catalogue', 'retards', 'ajouter', 'donnees'].forEach(t => {
+        const view = document.getElementById(`view-${t}`);
+        view.classList.toggle('hidden', t !== tabName);
+      });
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        const isActive = btn.dataset.tab === tabName;
+        btn.className = isActive
+          ? 'tab-btn px-3.5 py-2 rounded-lg text-sm font-semibold transition flex items-center gap-2 bg-white text-emerald-900 shadow-sm'
+          : 'tab-btn px-3.5 py-2 rounded-lg text-sm font-medium transition flex items-center gap-2 text-emerald-100 hover:bg-emerald-800/70';
+      });
+      if (tabName === 'retards') renderRetards();
+      if (tabName === 'catalogue') renderCatalogue();
+      if (tabName === 'ajouter') {
+        populateCategoryDatalist();
+        updateCotePreview();
+      }
+    }
+
+    function populateCategoryDatalist() {
+      const dl = document.getElementById('categories-datalist');
+      if (!dl) return;
+      const cats = [...new Set(db.livres.map(l => l.categorie).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'fr'));
+      dl.innerHTML = cats.map(c => `<option value="${escapeHTML(c)}"></option>`).join('');
+    }
+
+    function populateFilterSelects() {
+      const auteurSel = document.getElementById('filter-auteur');
+      const domaineSel = document.getElementById('filter-domaine');
+      const langueSel = document.getElementById('filter-langue');
+
+      const prevA = auteurSel.value;
+      const prevD = domaineSel.value;
+      const prevL = langueSel.value;
+
+      // Comptages pour catégories et langues
+      const domCounts = {};
+      const langCounts = {};
+      const knownAuthorsSet = new Set();
+      let unknownCount = 0;
+
+      db.livres.forEach(l => {
+        domCounts[l.domaine] = (domCounts[l.domaine] || 0) + 1;
+        langCounts[l.langue] = (langCounts[l.langue] || 0) + 1;
+        if (isUnknownAuthor(l.auteur)) {
+          unknownCount++;
+        } else {
+          knownAuthorsSet.add(l.auteur);
+        }
+      });
+
+      const domaines = Object.keys(domCounts).sort((a, b) => a.localeCompare(b, 'fr'));
+      const langues = Object.keys(langCounts).sort((a, b) => a.localeCompare(b, 'fr'));
+      const auteurs = [...knownAuthorsSet].sort((a, b) => a.localeCompare(b, 'fr'));
+
+      domaineSel.innerHTML = `<option value="">Toutes les catégories (${db.livres.length})</option>` +
+        domaines.map(d => `<option value="${escapeHTML(d)}">${escapeHTML(d)} (${domCounts[d]})</option>`).join('');
+
+      auteurSel.innerHTML = `<option value="">Tous les auteurs</option>` +
+        (unknownCount > 0 ? `<option value="__INCONNU__">Non indiqué / Peu lisible (${unknownCount})</option>` : '') +
+        auteurs.map(a => `<option value="${escapeHTML(a)}">${escapeHTML(a)}</option>`).join('');
+
+      langueSel.innerHTML = `<option value="">Toutes langues</option>` +
+        langues.map(l => `<option value="${escapeHTML(l)}">${escapeHTML(l)} (${langCounts[l]})</option>`).join('');
+
+      domaineSel.value = domaines.includes(prevD) ? prevD : '';
+      auteurSel.value = (prevA === '__INCONNU__' || auteurs.includes(prevA)) ? prevA : '';
+      langueSel.value = langues.includes(prevL) ? prevL : '';
+    }
+
+    function updateStats() {
+      let dispo = 0, emprunte = 0, retard = 0;
+      db.livres.forEach(l => {
+        const s = getBookStatus(l.id);
+        if (s === 'Disponible') dispo++;
+        else if (s === 'Emprunté') emprunte++;
+        else if (s === 'En retard') retard++;
+      });
+
+      document.getElementById('stat-total').textContent = db.livres.length;
+      document.getElementById('stat-dispo').textContent = dispo;
+      document.getElementById('stat-emprunte').textContent = emprunte;
+      document.getElementById('stat-retard').textContent = retard;
+      document.getElementById('footer-count').textContent = db.livres.length;
+
+      const badgeNav = document.getElementById('badge-retards-nav');
+      badgeNav.textContent = retard;
+      badgeNav.classList.toggle('hidden', retard === 0);
+    }
+
+    function updateStatusPills() {
+      document.querySelectorAll('.status-pill').forEach(btn => {
+        const isActive = btn.dataset.status === selectedStatusFilter;
+        btn.className = isActive
+          ? 'status-pill px-3 py-1.5 rounded-full text-xs font-semibold transition bg-emerald-800 text-white shadow-sm'
+          : 'status-pill px-3 py-1.5 rounded-full text-xs font-semibold transition bg-slate-100 text-slate-600 hover:bg-slate-200';
+      });
+
+      const verifyBtn = document.getElementById('btn-filter-verify');
+      const verifyCount = db.livres.filter(needsVerification).length;
+      verifyBtn.textContent = `À vérifier (${verifyCount})`;
+      verifyBtn.className = filterVerifyOnly
+        ? 'px-3 py-1.5 rounded-full text-xs font-semibold transition bg-amber-600 text-white shadow-sm'
+        : 'px-3 py-1.5 rounded-full text-xs font-semibold transition bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100';
+    }
+
+    function renderCatalogue() {
+      updateStats();
+      populateFilterSelects();
+      updateStatusPills();
+
+      const search = document.getElementById('filter-search').value.trim().toLowerCase();
+      const auteur = document.getElementById('filter-auteur').value;
+      const domaine = document.getElementById('filter-domaine').value;
+      const langue = document.getElementById('filter-langue').value;
+      const sortBy = document.getElementById('filter-sort').value;
+
+      let filtered = db.livres.filter(l => {
+        const statut = getBookStatus(l.id);
+        const matchSearch = !search ||
+          (l.titre || '').toLowerCase().includes(search) ||
+          (l.auteur || '').toLowerCase().includes(search) ||
+          (l.cote || '').toLowerCase().includes(search) ||
+          (l.domaine || '').toLowerCase().includes(search) ||
+          (l.categorie || '').toLowerCase().includes(search) ||
+          (l.notes || '').toLowerCase().includes(search);
+        const matchAuteur = !auteur || (auteur === '__INCONNU__' ? isUnknownAuthor(l.auteur) : l.auteur === auteur);
+        const matchDomaine = !domaine || l.domaine === domaine;
+        const matchLangue = !langue || l.langue === langue;
+        const matchStatus = selectedStatusFilter === 'Tous' || statut === selectedStatusFilter;
+        const matchVerify = !filterVerifyOnly || needsVerification(l);
+        return matchSearch && matchAuteur && matchDomaine && matchLangue && matchStatus && matchVerify;
+      });
+
+      filtered.sort((a, b) => {
+        if (sortBy === 'auteur-asc') return (a.auteur || '').localeCompare(b.auteur || '', 'fr');
+        if (sortBy === 'domaine-asc') return (a.domaine || '').localeCompare(b.domaine || '', 'fr') || (a.titre || '').localeCompare(b.titre || '', 'fr');
+        if (sortBy === 'langue-asc') return (a.langue || '').localeCompare(b.langue || '', 'fr') || (a.titre || '').localeCompare(b.titre || '', 'fr');
+        if (sortBy === 'cote-asc') return (a.cote || '').localeCompare(b.cote || '', 'fr');
+        return (a.titre || '').localeCompare(b.titre || '', 'fr');
+      });
+
+      document.getElementById('catalogue-count').textContent =
+        `${filtered.length} livre${filtered.length > 1 ? 's' : ''} affiché${filtered.length > 1 ? 's' : ''} sur ${db.livres.length}`;
+
+      const tbody = document.getElementById('catalogue-tbody');
+      const empty = document.getElementById('catalogue-empty');
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = '';
+        empty.classList.remove('hidden');
+        return;
+      }
+
+      empty.classList.add('hidden');
+      tbody.innerHTML = filtered.map(l => {
+        const statut = getBookStatus(l.id);
+        const hasNotes = Boolean((l.notes || '').trim());
+        const toVerify = needsVerification(l);
+        const showSubCat = l.categorie && l.categorie !== l.domaine;
+        return `
+          <tr class="hover:bg-emerald-50/50 transition cursor-pointer" data-open-book="${escapeHTML(l.id)}">
+            <td class="py-3 px-4 whitespace-nowrap align-top">
+              <span class="font-mono text-[11px] font-bold px-2 py-1 rounded-md bg-slate-100 text-slate-800 border border-slate-200">${escapeHTML(l.cote)}</span>
+            </td>
+            <td class="py-3 px-4 align-top">
+              <div class="font-semibold text-slate-900 leading-snug" dir="auto">${escapeHTML(l.titre)}</div>
+              ${hasNotes || toVerify ? `
+                <div class="flex flex-wrap items-center gap-1.5 mt-1">
+                  ${toVerify ? `<span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-50 text-amber-700 border border-amber-200">À vérifier</span>` : ''}
+                  ${hasNotes ? `<span class="text-xs text-slate-500 line-clamp-1" dir="auto" title="${escapeHTML(l.notes)}">${escapeHTML(l.notes)}</span>` : ''}
+                </div>
+              ` : ''}
+            </td>
+            <td class="py-3 px-4 text-slate-600 align-top">
+              <span dir="auto" class="${isUnknownAuthor(l.auteur) ? 'text-slate-400 italic text-xs' : ''}">${escapeHTML(l.auteur)}</span>
+            </td>
+            <td class="py-3 px-4 hidden md:table-cell align-top">
+              <span class="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium bg-emerald-50 text-emerald-800 border border-emerald-200/70">${escapeHTML(l.domaine)}</span>
+              ${showSubCat ? `<div class="text-[11px] text-slate-500 mt-1 line-clamp-1" title="${escapeHTML(l.categorie)}">${escapeHTML(l.categorie)}</div>` : ''}
+            </td>
+            <td class="py-3 px-4 hidden sm:table-cell align-top whitespace-nowrap">${langBadgeHTML(l.langue)}</td>
+            <td class="py-3 px-4 whitespace-nowrap align-top">${statusBadgeHTML(statut)}</td>
+            <td class="py-3 px-4 text-right whitespace-nowrap align-top">
+              <button type="button" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 transition">
+                Ouvrir
+              </button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function renderRetards() {
+      updateStats();
+      const today = todayISO();
+      const retards = db.emprunts
+        .filter(e => !e.dateRetourReelle && e.dateExpiration < today)
+        .map(e => {
+          const livre = db.livres.find(l => l.id === e.livreId);
+          return { emprunt: e, livre, jours: daysLate(e.dateExpiration) };
+        })
+        .filter(item => item.livre)
+        .sort((a, b) => b.jours - a.jours);
+
+      const list = document.getElementById('retards-list');
+      const empty = document.getElementById('retards-empty');
+
+      if (retards.length === 0) {
+        list.innerHTML = '';
+        empty.classList.remove('hidden');
+        return;
+      }
+
+      empty.classList.add('hidden');
+      list.innerHTML = retards.map(({ emprunt, livre, jours }) => `
+        <div class="bg-white rounded-2xl border border-rose-200 shadow-sm p-5 flex flex-col justify-between gap-4">
+          <div class="space-y-2">
+            <div class="flex items-start justify-between gap-2">
+              <span class="font-mono text-xs font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-800 border border-slate-200">${escapeHTML(livre.cote)}</span>
+              <span class="px-2.5 py-1 rounded-full text-xs font-bold bg-rose-100 text-rose-800 border border-rose-200">
+                ${jours} jour${jours > 1 ? 's' : ''} de retard
+              </span>
+            </div>
+            <h3 dir="auto" class="font-bold text-slate-900 leading-snug">${escapeHTML(livre.titre)}</h3>
+            <p dir="auto" class="text-xs text-slate-500">${escapeHTML(livre.auteur)} · ${escapeHTML(livre.langue)}</p>
+            <div class="mt-3 p-3 rounded-xl bg-rose-50/70 border border-rose-100 text-sm space-y-1">
+              <p><span class="text-slate-500">Emprunteur :</span> <span class="font-semibold text-slate-900">${escapeHTML(emprunt.nom)}</span></p>
+              <p><span class="text-slate-500">Téléphone :</span> <a href="tel:${escapeHTML(emprunt.telephone)}" class="font-semibold text-emerald-700 hover:underline">${escapeHTML(emprunt.telephone)}</a></p>
+              <p><span class="text-slate-500">Échéance :</span> <span class="font-medium text-rose-700">${formatDateFR(emprunt.dateExpiration)}</span></p>
+            </div>
+          </div>
+          <div class="flex items-center gap-2 pt-1">
+            <button type="button" data-return-emprunt="${escapeHTML(emprunt.id)}" class="flex-1 px-4 py-2.5 rounded-xl text-sm font-semibold text-white bg-emerald-700 hover:bg-emerald-800 transition">
+              Marquer comme retourné
+            </button>
+            <button type="button" data-open-book="${escapeHTML(livre.id)}" class="px-3.5 py-2.5 rounded-xl text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 transition">
+              Fiche
+            </button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    /**
+     * =========================================================================
+     * 6. MODALE : FICHE D'UN LIVRE (DÉTAILS, ÉDITION, EMPRUNT, HISTORIQUE)
+     * =========================================================================
+     */
+    function setModalEditMode(editOn) {
+      isEditMode = editOn;
+      deletePendingConfirm = false;
+      const delBtn = document.getElementById('btn-delete-book');
+      delBtn.textContent = 'Supprimer ce livre';
+
+      document.getElementById('modal-view-details').classList.toggle('hidden', editOn);
+      document.getElementById('modal-edit-form').classList.toggle('hidden', !editOn);
+      document.getElementById('btn-toggle-edit').textContent = editOn ? 'Voir la fiche' : 'Modifier';
+
+      if (editOn && currentModalBookId) {
+        const livre = db.livres.find(l => l.id === currentModalBookId);
+        if (!livre) return;
+        populateCategoryDatalist();
+        document.getElementById('edit-titre').value = livre.titre || '';
+        document.getElementById('edit-auteur').value = livre.auteur || '';
+        document.getElementById('edit-langue').value = livre.langue || 'Français';
+        document.getElementById('edit-domaine').value = livre.domaine || 'Autres';
+        document.getElementById('edit-categorie').value = livre.categorie || '';
+        document.getElementById('edit-isbn').value = livre.isbn || '';
+        document.getElementById('edit-notes').value = livre.notes || '';
+        document.getElementById('edit-regen-cote').checked = false;
+      }
+    }
+
+    function openBookModal(livreId) {
+      const livre = db.livres.find(l => l.id === livreId);
+      if (!livre) return;
+      currentModalBookId = livreId;
+      setModalEditMode(false);
+
+      const statut = getBookStatus(livreId);
+      const actif = getActiveEmprunt(livreId);
+      const history = getBookHistory(livreId);
+
+      document.getElementById('modal-cote').textContent = livre.cote;
+      document.getElementById('modal-badge').innerHTML = statusBadgeHTML(statut);
+      document.getElementById('modal-titre').textContent = livre.titre;
+      document.getElementById('modal-auteur').textContent = livre.auteur;
+      document.getElementById('modal-domaine').textContent = livre.domaine;
+      document.getElementById('modal-langue').textContent = livre.langue;
+      document.getElementById('modal-categorie').textContent = livre.categorie || livre.domaine;
+      document.getElementById('modal-isbn').textContent = livre.isbn || 'Non renseigné';
+
+      const notesWrap = document.getElementById('modal-notes-wrap');
+      const notesEl = document.getElementById('modal-notes');
+      if (livre.notes && livre.notes.trim()) {
+        notesEl.textContent = livre.notes;
+        notesWrap.classList.remove('hidden');
+      } else {
+        notesWrap.classList.add('hidden');
+      }
+
+      const actionArea = document.getElementById('modal-action-area');
+      if (!actif) {
+        const defaultExp = addDaysISO(todayISO(), 14);
+        actionArea.innerHTML = `
+          <form id="form-borrow" class="p-4 rounded-xl bg-emerald-50/70 border border-emerald-200 space-y-3">
+            <h4 class="text-sm font-bold text-emerald-900">Enregistrer un emprunt</h4>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-medium text-slate-700 mb-1">Nom de la personne <span class="text-rose-500">*</span></label>
+                <input id="borrow-nom" type="text" required placeholder="Ex: Mehdi Haddad" class="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600/30 focus:border-emerald-600" />
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-slate-700 mb-1">Téléphone <span class="text-rose-500">*</span></label>
+                <input id="borrow-tel" type="tel" required placeholder="Ex: 514-555-0199" class="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600/30 focus:border-emerald-600" />
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-slate-700 mb-1">Email <span class="text-slate-400">(optionnel)</span></label>
+                <input id="borrow-email" type="email" placeholder="nom@exemple.com" class="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600/30 focus:border-emerald-600" />
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-slate-700 mb-1">Date d'expiration <span class="text-rose-500">*</span></label>
+                <input id="borrow-exp" type="date" required value="${defaultExp}" class="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600/30 focus:border-emerald-600" />
+              </div>
+            </div>
+            <div class="pt-1 flex justify-end">
+              <button type="submit" class="px-5 py-2.5 rounded-xl text-sm font-semibold text-white bg-emerald-700 hover:bg-emerald-800 shadow-sm transition">
+                Enregistrer l'emprunt
+              </button>
+            </div>
+          </form>
+        `;
+        document.getElementById('form-borrow').addEventListener('submit', handleBorrowSubmit);
+      } else {
+        const isLate = statut === 'En retard';
+        const boxStyle = isLate ? 'bg-rose-50 border-rose-200' : 'bg-amber-50 border-amber-200';
+        const titleColor = isLate ? 'text-rose-900' : 'text-amber-900';
+        const retardTxt = isLate ? ` (${daysLate(actif.dateExpiration)} jour(s) de retard)` : '';
+        actionArea.innerHTML = `
+          <div class="p-4 rounded-xl border ${boxStyle} space-y-3">
+            <div class="flex items-center justify-between gap-2">
+              <h4 class="text-sm font-bold ${titleColor}">Emprunt en cours${retardTxt}</h4>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-sm">
+              <p><span class="text-slate-500">Emprunteur :</span> <strong class="text-slate-900">${escapeHTML(actif.nom)}</strong></p>
+              <p><span class="text-slate-500">Téléphone :</span> <strong class="text-slate-900">${escapeHTML(actif.telephone)}</strong></p>
+              <p><span class="text-slate-500">Email :</span> <span class="text-slate-800">${escapeHTML(actif.email || '—')}</span></p>
+              <p><span class="text-slate-500">Emprunté le :</span> <span class="text-slate-800">${formatDateFR(actif.dateEmprunt)}</span></p>
+              <p class="sm:col-span-2"><span class="text-slate-500">Date d'expiration :</span> <strong class="${isLate ? 'text-rose-700' : 'text-slate-900'}">${formatDateFR(actif.dateExpiration)}</strong></p>
+            </div>
+            <div class="pt-1 flex justify-end">
+              <button id="btn-modal-return" type="button" class="px-5 py-2.5 rounded-xl text-sm font-semibold text-white bg-emerald-700 hover:bg-emerald-800 shadow-sm transition">
+                Marquer comme retourné
+              </button>
+            </div>
+          </div>
+        `;
+        document.getElementById('btn-modal-return').addEventListener('click', () => {
+          markAsReturned(actif.id);
+          openBookModal(livreId);
+        });
+      }
+
+      document.getElementById('modal-history-count').textContent = history.length;
+      const histList = document.getElementById('modal-history-list');
+      if (history.length === 0) {
+        histList.innerHTML = `<p class="text-xs text-slate-500 italic bg-slate-50 rounded-xl p-3 border border-slate-100">Aucun emprunt enregistré pour ce livre.</p>`;
+      } else {
+        histList.innerHTML = history.map(h => {
+          const isReturned = Boolean(h.dateRetourReelle);
+          return `
+            <div class="p-3 rounded-xl border border-slate-200 bg-white flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-xs">
+              <div>
+                <p class="font-semibold text-slate-900">${escapeHTML(h.nom)} <span class="font-normal text-slate-500">(${escapeHTML(h.telephone)})</span></p>
+                <p class="text-slate-500 mt-0.5">Du ${formatDateFR(h.dateEmprunt)} au ${formatDateFR(h.dateExpiration)}</p>
+              </div>
+              <span class="self-start sm:self-center px-2.5 py-1 rounded-full font-semibold ${isReturned ? 'bg-slate-100 text-slate-700' : 'bg-amber-100 text-amber-800'}">
+                ${isReturned ? `Retourné le ${formatDateFR(h.dateRetourReelle)}` : 'En cours'}
+              </span>
+            </div>
+          `;
+        }).join('');
+      }
+
+      document.getElementById('book-modal').classList.remove('hidden');
+    }
+
+    function closeBookModal() {
+      document.getElementById('book-modal').classList.add('hidden');
+      currentModalBookId = null;
+      isEditMode = false;
+      deletePendingConfirm = false;
+    }
+
+    function handleBorrowSubmit(e) {
+      e.preventDefault();
+      if (!currentModalBookId) return;
+      const nom = document.getElementById('borrow-nom').value.trim();
+      const telephone = document.getElementById('borrow-tel').value.trim();
+      const email = document.getElementById('borrow-email').value.trim();
+      const dateExpiration = document.getElementById('borrow-exp').value;
+
+      if (!nom || !telephone || !dateExpiration) return;
+
+      db.emprunts.push({
+        id: 'emp-' + Date.now(),
+        livreId: currentModalBookId,
+        nom,
+        telephone,
+        email,
+        dateEmprunt: todayISO(),
+        dateExpiration,
+        dateRetourReelle: null
+      });
+      saveData();
+      showToast(`Emprunt enregistré pour ${nom}.`);
+      renderCatalogue();
+      openBookModal(currentModalBookId);
+    }
+
+    function handleEditBookSubmit(e) {
+      e.preventDefault();
+      if (!currentModalBookId) return;
+      const idx = db.livres.findIndex(l => l.id === currentModalBookId);
+      if (idx === -1) return;
+
+      const titre = document.getElementById('edit-titre').value.trim();
+      const auteur = document.getElementById('edit-auteur').value.trim();
+      const langue = document.getElementById('edit-langue').value;
+      const domaine = document.getElementById('edit-domaine').value;
+      const categorie = document.getElementById('edit-categorie').value.trim() || domaine;
+      const isbn = document.getElementById('edit-isbn').value.trim();
+      const notes = document.getElementById('edit-notes').value.trim();
+      const regenCote = document.getElementById('edit-regen-cote').checked;
+
+      if (!titre || !auteur) return;
+
+      const updated = {
+        ...db.livres[idx],
+        titre,
+        auteur,
+        langue,
+        domaine,
+        categorie,
+        isbn,
+        notes
+      };
+      if (regenCote) {
+        updated.cote = generateCote(langue, domaine, auteur, updated.id);
+      }
+      db.livres[idx] = updated;
+      saveData();
+      showToast('Fiche du livre mise à jour.');
+      renderCatalogue();
+      openBookModal(currentModalBookId);
+    }
+
+    function markAsReturned(empruntId) {
+      const emp = db.emprunts.find(e => e.id === empruntId);
+      if (!emp) return;
+      emp.dateRetourReelle = todayISO();
+      saveData();
+      showToast('Livre marqué comme retourné.');
+      renderCatalogue();
+      renderRetards();
+    }
+
+    /**
+     * =========================================================================
+     * 7. AJOUT D'UN LIVRE & APERÇU DE COTE
+     * =========================================================================
+     */
+    function updateCotePreview() {
+      const auteur = document.getElementById('add-auteur').value;
+      const domaine = document.getElementById('add-domaine').value;
+      const langue = document.getElementById('add-langue').value;
+      document.getElementById('preview-cote').textContent = generateCote(langue, domaine, auteur);
+    }
+
+    function handleAddBook(e) {
+      e.preventDefault();
+      const titre = document.getElementById('add-titre').value.trim();
+      const auteur = document.getElementById('add-auteur').value.trim();
+      const domaine = document.getElementById('add-domaine').value;
+      const categorie = document.getElementById('add-categorie').value.trim() || domaine;
+      const langue = document.getElementById('add-langue').value;
+      const notes = document.getElementById('add-notes').value.trim();
+      const isbn = document.getElementById('add-isbn').value.trim();
+
+      if (!titre || !auteur) return;
+
+      const cote = generateCote(langue, domaine, auteur);
+      db.livres.unshift({
+        id: 'liv-' + Date.now(),
+        cote,
+        titre,
+        auteur,
+        domaine,
+        categorie,
+        langue,
+        notes,
+        isbn
+      });
+      saveData();
+      e.target.reset();
+      updateCotePreview();
+      showToast(`Livre ajouté avec la cote ${cote} !`);
+      switchTab('catalogue');
+    }
+
+    /**
+     * =========================================================================
+     * 8. IMPORT / EXPORT CSV & JSON
+     * =========================================================================
+     */
+    function csvEscape(val) {
+      const str = String(val ?? '');
+      if (/[",\n\r]/.test(str)) {
+        return '"' + str.replace(/"/g, '""') + '"';
+      }
+      return str;
+    }
+
+    function exportToCSV() {
+      const header = ['Nom du livre', 'Catégorie', 'Langue', 'Auteur', 'Notes'].map(csvEscape).join(',');
+      const lines = db.livres.map(l => {
+        const langCode = LANG_CODES[l.langue] || l.langue;
+        return [
+          l.titre,
+          l.categorie || l.domaine,
+          langCode,
+          l.auteur,
+          l.notes || ''
+        ].map(csvEscape).join(',');
+      });
+      const csvContent = '\uFEFF' + [header, ...lines].join('\r\n');
+      downloadBlob(csvContent, 'text/csv;charset=utf-8;', 'bibliomaison_catalogue.csv');
+      showToast(`Catalogue exporté (${db.livres.length} livres).`);
+    }
+
+    function exportToJSON() {
+      const json = JSON.stringify(db, null, 2);
+      downloadBlob(json, 'application/json;charset=utf-8;', `bibliomaison_sauvegarde_${todayISO()}.json`);
+      showToast('Sauvegarde JSON téléchargée.');
+    }
+
+    function downloadBlob(content, mimeType, filename) {
+      const blob = new Blob([content], { type: mimeType });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    }
+
+    function parseCSV(text) {
+      const rows = [];
+      let row = [];
+      let field = '';
+      let inQuotes = false;
+      const clean = text.replace(/^\uFEFF/, '');
+
+      for (let i = 0; i < clean.length; i++) {
+        const ch = clean[i];
+        if (inQuotes) {
+          if (ch === '"') {
+            if (clean[i + 1] === '"') {
+              field += '"';
+              i++;
+            } else {
+              inQuotes = false;
+            }
+          } else {
+            field += ch;
+          }
+        } else {
+          if (ch === '"') {
+            inQuotes = true;
+          } else if (ch === ',') {
+            row.push(field);
+            field = '';
+          } else if (ch === '\r') {
+            // ignorer CR
+          } else if (ch === '\n') {
+            row.push(field);
+            if (row.some(c => c.trim() !== '')) rows.push(row);
+            row = [];
+            field = '';
+          } else {
+            field += ch;
+          }
+        }
+      }
+      if (field.length > 0 || row.length > 0) {
+        row.push(field);
+        if (row.some(c => c.trim() !== '')) rows.push(row);
+      }
+      return rows;
+    }
+
+    function handleImportCSV() {
+      const input = document.getElementById('input-import-csv');
+      const mode = document.getElementById('import-mode').value;
+      const file = input.files && input.files[0];
+      if (!file) {
+        showToast('Veuillez sélectionner un fichier CSV.', 'error');
+        return;
+      }
+
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const rows = parseCSV(String(reader.result || ''));
+          if (rows.length < 2) {
+            showToast('Le fichier CSV est vide ou invalide.', 'error');
+            return;
+          }
+          const headers = rows[0].map(h => h.trim().toLowerCase());
+          const idxTitle = headers.findIndex(h => h.includes('nom') || h.includes('titre'));
+          const idxCat = headers.findIndex(h => h.includes('cat'));
+          const idxLang = headers.findIndex(h => h.includes('lang'));
+          const idxAuth = headers.findIndex(h => h.includes('auteur'));
+          const idxNotes = headers.findIndex(h => h.includes('note'));
+
+          if (idxTitle === -1) {
+            showToast('Colonne "Nom du livre" introuvable dans le CSV.', 'error');
+            return;
+          }
+
+          if (mode === 'replace') {
+            db.livres = [];
+          }
+
+          const existingTitles = new Set(db.livres.map(l => (l.titre || '').toLowerCase()));
+          let added = 0;
+
+          for (let i = 1; i < rows.length; i++) {
+            const r = rows[i];
+            const titre = (r[idxTitle] || '').trim();
+            if (!titre) continue;
+            if (mode === 'merge' && existingTitles.has(titre.toLowerCase())) continue;
+
+            const categorie = (idxCat !== -1 ? r[idxCat] : '').trim() || 'Autres';
+            const langRaw = (idxLang !== -1 ? r[idxLang] : 'FR').trim().toUpperCase();
+            const langue = LANG_FROM_CODE[langRaw] || (['Français', 'Arabe', 'Anglais'].includes(r[idxLang]?.trim()) ? r[idxLang].trim() : 'Français');
+            const auteur = (idxAuth !== -1 ? r[idxAuth] : '').trim() || 'Non indiqué sur la couverture';
+            const notes = (idxNotes !== -1 ? r[idxNotes] : '').trim();
+            const domaine = mapDomainFromCategorie(categorie);
+            const cote = generateCote(langue, domaine, auteur);
+
+            db.livres.push({
+              id: 'liv-' + Date.now() + '-' + i,
+              cote,
+              titre,
+              auteur,
+              domaine,
+              categorie,
+              langue,
+              notes,
+              isbn: ''
+            });
+            existingTitles.add(titre.toLowerCase());
+            added++;
+          }
+
+          saveData();
+          input.value = '';
+          showToast(`${added} livre(s) importé(s) avec succès !`);
+          switchTab('catalogue');
+        } catch (err) {
+          console.error(err);
+          showToast('Erreur lors de la lecture du CSV.', 'error');
+        }
+      };
+      reader.readAsText(file, 'UTF-8');
+    }
+
+    function escapeHTML(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    /**
+     * =========================================================================
+     * 9. INITIALISATION & ÉCOUTEURS D'ÉVÉNEMENTS
+     * =========================================================================
+     */
+    document.addEventListener('DOMContentLoaded', () => {
+      // Onglets
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+      });
+
+      // Cartes stats cliquables
+      document.querySelectorAll('[data-stat-status]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          selectedStatusFilter = btn.dataset.statStatus;
+          renderCatalogue();
+        });
+      });
+
+      // Filtres catalogue
+      document.getElementById('filter-search').addEventListener('input', renderCatalogue);
+      document.getElementById('filter-auteur').addEventListener('change', renderCatalogue);
+      document.getElementById('filter-domaine').addEventListener('change', renderCatalogue);
+      document.getElementById('filter-langue').addEventListener('change', renderCatalogue);
+      document.getElementById('filter-sort').addEventListener('change', renderCatalogue);
+
+      document.querySelectorAll('.status-pill').forEach(btn => {
+        btn.addEventListener('click', () => {
+          selectedStatusFilter = btn.dataset.status;
+          renderCatalogue();
+        });
+      });
+
+      document.getElementById('btn-filter-verify').addEventListener('click', () => {
+        filterVerifyOnly = !filterVerifyOnly;
+        renderCatalogue();
+      });
+
+      document.getElementById('btn-reset-filters').addEventListener('click', () => {
+        document.getElementById('filter-search').value = '';
+        document.getElementById('filter-auteur').value = '';
+        document.getElementById('filter-domaine').value = '';
+        document.getElementById('filter-langue').value = '';
+        document.getElementById('filter-sort').value = 'titre-asc';
+        selectedStatusFilter = 'Tous';
+        filterVerifyOnly = false;
+        renderCatalogue();
+      });
+
+      // Clic délégué sur le tableau Catalogue et sur la vue Retards
+      document.body.addEventListener('click', (e) => {
+        const returnBtn = e.target.closest('[data-return-emprunt]');
+        if (returnBtn) {
+          e.stopPropagation();
+          markAsReturned(returnBtn.dataset.returnEmprunt);
+          return;
+        }
+        const openBtn = e.target.closest('[data-open-book]');
+        if (openBtn) {
+          openBookModal(openBtn.dataset.openBook);
+        }
+      });
+
+      // Modale : fermeture & édition
+      document.getElementById('btn-close-modal').addEventListener('click', closeBookModal);
+      document.getElementById('book-modal').addEventListener('click', (e) => {
+        if (e.target.id === 'book-modal') closeBookModal();
+      });
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') closeBookModal();
+      });
+
+      document.getElementById('btn-toggle-edit').addEventListener('click', () => {
+        setModalEditMode(!isEditMode);
+      });
+      document.getElementById('btn-cancel-edit').addEventListener('click', () => {
+        setModalEditMode(false);
+      });
+      document.getElementById('modal-edit-form').addEventListener('submit', handleEditBookSubmit);
+
+      document.getElementById('btn-delete-book').addEventListener('click', () => {
+        if (!currentModalBookId) return;
+        const btn = document.getElementById('btn-delete-book');
+        if (!deletePendingConfirm) {
+          deletePendingConfirm = true;
+          btn.textContent = 'Confirmer la suppression ?';
+          return;
+        }
+        db.livres = db.livres.filter(l => l.id !== currentModalBookId);
+        db.emprunts = db.emprunts.filter(emp => emp.livreId !== currentModalBookId);
+        saveData();
+        closeBookModal();
+        showToast('Livre supprimé du catalogue.');
+        renderCatalogue();
+      });
+
+      // Formulaire ajout de livre
+      ['add-auteur', 'add-domaine', 'add-langue'].forEach(id => {
+        document.getElementById(id).addEventListener('input', updateCotePreview);
+        document.getElementById(id).addEventListener('change', updateCotePreview);
+      });
+      document.getElementById('form-add-book').addEventListener('submit', handleAddBook);
+      document.getElementById('form-add-book').addEventListener('reset', () => {
+        setTimeout(updateCotePreview, 0);
+      });
+
+      // Import / Export / Réinitialisation
+      document.getElementById('btn-export-csv').addEventListener('click', exportToCSV);
+      document.getElementById('btn-quick-export').addEventListener('click', exportToCSV);
+      document.getElementById('btn-export-json').addEventListener('click', exportToJSON);
+      document.getElementById('btn-import-csv').addEventListener('click', handleImportCSV);
+
+      document.getElementById('btn-reset-confirm').addEventListener('click', () => {
+        const btn = document.getElementById('btn-reset-confirm');
+        if (!resetPendingConfirm) {
+          resetPendingConfirm = true;
+          btn.textContent = 'Cliquer encore pour confirmer';
+          setTimeout(() => {
+            resetPendingConfirm = false;
+            btn.textContent = 'Réinitialiser le catalogue';
+          }, 4000);
+          return;
+        }
+        resetPendingConfirm = false;
+        btn.textContent = 'Réinitialiser le catalogue';
+        localStorage.removeItem(STORAGE_KEY);
+        db = loadData();
+        showToast('Catalogue initial restauré (167 livres).');
+        switchTab('catalogue');
+      });
+
+      // Lancement initial
+      switchTab('catalogue');
+    });
+  </script>
+</body>
+</html>
