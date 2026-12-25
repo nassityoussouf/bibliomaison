@@ -2711,7 +2711,17 @@
       populateFilterSelects();
       updateStatusPills();
 
-      const search = document.getElementById('filter-search').value.trim().toLowerCase();
+      const normText = (s) => String(s || '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase();
+      const normCompact = (s) => normText(s).replace(/[-_\s]+/g, '');
+
+      const rawSearch = document.getElementById('filter-search').value.trim();
+      const searchNorm = normText(rawSearch);
+      const searchCompact = normCompact(rawSearch);
+      const searchTokens = searchNorm.split(/[\s-]+/).filter(Boolean);
+
       const auteur = document.getElementById('filter-auteur').value;
       const domaine = document.getElementById('filter-domaine').value;
       const langue = document.getElementById('filter-langue').value;
@@ -2719,13 +2729,13 @@
 
       let filtered = db.livres.filter(l => {
         const statut = getBookStatus(l.id);
-        const matchSearch = !search ||
-          (l.titre || '').toLowerCase().includes(search) ||
-          (l.auteur || '').toLowerCase().includes(search) ||
-          (l.cote || '').toLowerCase().includes(search) ||
-          (l.domaine || '').toLowerCase().includes(search) ||
-          (l.categorie || '').toLowerCase().includes(search) ||
-          (l.notes || '').toLowerCase().includes(search);
+        const combinedNorm = normText([l.titre, l.auteur, l.cote, l.domaine, l.categorie, l.notes].join(' '));
+        const coteCompact = normCompact(l.cote);
+
+        const matchSearch = !rawSearch ||
+          combinedNorm.includes(searchNorm) ||
+          (searchCompact && coteCompact.includes(searchCompact)) ||
+          (searchTokens.length > 1 && searchTokens.every(t => combinedNorm.includes(t)));
         const matchAuteur = !auteur || (auteur === '__INCONNU__' ? isUnknownAuthor(l.auteur) : l.auteur === auteur);
         const matchDomaine = !domaine || l.domaine === domaine;
         const matchLangue = !langue || l.langue === langue;
